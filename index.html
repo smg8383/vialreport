@@ -353,6 +353,7 @@ const marcadoresUsuario = {};
 let todosLosKmMapa = [];
 let promesaCargaKm = null;
 let ultimoErrorSupabaseKm = null;
+let ultimaPosicionPrecargada = null;
 
 const STORAGE_KEY_CAMPOS_NUEVO = "vialReportCamposNuevoRegistro";
 const STORAGE_KEY_EDITANDO_INFORME = "editandoInforme";
@@ -614,10 +615,28 @@ function aplicarPuntoEnFormulario(cardGrupo, punto) {
   }
 }
 
-function dibujarPuntosEnMapa(map, puntos) {
+function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null) {
   if (!map || !Array.isArray(puntos)) return;
 
-  puntos.forEach(punto => {
+  const filtrarCerca = Number.isFinite(centroLat) && Number.isFinite(centroLon);
+  const deltaLat = 0.08;
+  const deltaLon = 0.10;
+
+  let puntosVisibles = puntos;
+  if (filtrarCerca) {
+    const cercanos = puntos.filter(p => {
+      if (p.latitud == null || p.longitud == null) return false;
+      const la = Number(p.latitud);
+      const lo = Number(p.longitud);
+      return !Number.isNaN(la) && !Number.isNaN(lo) &&
+        Math.abs(la - centroLat) <= deltaLat && Math.abs(lo - centroLon) <= deltaLon;
+    });
+    if (cercanos.length > 0) {
+      puntosVisibles = cercanos;
+    }
+  }
+
+  puntosVisibles.forEach(punto => {
     if (punto.latitud != null && punto.longitud != null) {
       const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
       let colorCirculo = (String(punto.ruta).includes('12')) ? '#1F4E78' : '#28a745';
@@ -635,6 +654,34 @@ function dibujarPuntosEnMapa(map, puntos) {
       circleMarker.bindPopup(`<b>Ruta:</b> ${rutaTexto}<br><b>Progresiva:</b> Km ${progFmt}<br><b>Distrito:</b> ${punto.distrito || 'N/D'}`);
     }
   });
+}
+
+// Precarga silenciosa según posición inicial al entrar (sin tocar el campo Km ni mostrar alertas)
+async function precargarMapaYProgresivasSegunPosicion(grupoId, map, puntosDisponibles) {
+  if (!navigator.geolocation || esModoEdicionActivo()) return;
+
+  const latGuardada = parseFloat(document.getElementById("lat_1")?.value);
+  const lonGuardada = parseFloat(document.getElementById("lon_1")?.value);
+  if (!Number.isNaN(latGuardada) && !Number.isNaN(lonGuardada)) return;
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      ultimaPosicionPrecargada = { lat, lon, accuracy: pos.coords.accuracy };
+
+      if (map) {
+        map.invalidateSize();
+        map.setView([lat, lon], 14);
+        const listaPuntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : puntosDisponibles;
+        if (listaPuntos && listaPuntos.length > 0) {
+          dibujarPuntosEnMapa(map, listaPuntos, lat, lon);
+        }
+      }
+    },
+    () => {},
+    { enableHighAccuracy: false, timeout: 3000, maximumAge: 60000 }
+  );
 }
 
 async function inicializarMapa(grupoId) {
@@ -656,6 +703,8 @@ async function inicializarMapa(grupoId) {
     dibujarPuntosEnMapa(map, todosLosKmMapa);
   }
 
+  precargarMapaYProgresivasSegunPosicion(grupoId, map, todosLosKmMapa);
+
   try {
     const clienteDB = window.supabaseClient || window.supabase;
     if (!clienteDB) {
@@ -665,7 +714,9 @@ async function inicializarMapa(grupoId) {
 
     const puntosFrescos = await obtenerTodosLosPuntosKMZ(clienteDB, true);
     if (!cacheLocal && puntosFrescos.length > 0) {
-      dibujarPuntosEnMapa(map, puntosFrescos);
+      const centroLat = ultimaPosicionPrecargada?.lat ?? null;
+      const centroLon = ultimaPosicionPrecargada?.lon ?? null;
+      dibujarPuntosEnMapa(map, puntosFrescos, centroLat, centroLon);
     }
 
     const latVal = parseFloat(document.getElementById("lat_1")?.value);
