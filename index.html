@@ -697,10 +697,40 @@ async function inicializarMapa(grupoId) {
   const el = document.getElementById(mapElementId);
   if (!el || mapasInstanciados[grupoId]) return;
 
-  const map = L.map(mapElementId).setView([-27.4692, -58.8341], 9);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap contributors'
-  }).addTo(map);
+  const capaCalles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19
+  });
+
+  const capaSatelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles © Esri',
+    maxZoom: 19
+  });
+
+  const capaEtiquetasHibrido = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap, © CARTO',
+    subdomains: 'abcd',
+    maxZoom: 19,
+    pane: 'overlayPane'
+  });
+
+  const capaHibrido = L.layerGroup([capaSatelite, capaEtiquetasHibrido]);
+
+  const map = L.map(mapElementId, {
+    center: [-27.4692, -58.8341],
+    zoom: 9,
+    layers: [capaHibrido]
+  });
+
+  L.control.layers(
+    {
+      "Híbrido": capaHibrido,
+      "Satélite": capaSatelite,
+      "Callejero": capaCalles
+    },
+    null,
+    { position: "topright" }
+  ).addTo(map);
 
   mapasInstanciados[grupoId] = map;
   setTimeout(() => { map.invalidateSize(); }, 250);
