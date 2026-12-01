@@ -62,14 +62,16 @@ body {
 }
 
 .etiqueta-km-mapa {
-  background: rgba(33, 37, 41, 0.88);
+  background: rgba(13, 110, 253, 0.92);
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  border-radius: 6px;
+  border: 1px solid #ffffff;
+  border-radius: 5px;
   padding: 1px 5px;
   font-size: 10px;
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.45);
 }
 .etiqueta-km-mapa::before {
   display: none;
@@ -648,51 +650,53 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   const grupoCapa = capasPuntosProgresivas[grupoId];
   grupoCapa.clearLayers();
 
-  const filtrarCerca = Number.isFinite(centroLat) && Number.isFinite(centroLon);
-  const deltaLat = 0.08;
-  const deltaLon = 0.10;
+  const bounds = map.getBounds ? map.getBounds().pad(0.25) : null;
+  const center = map.getCenter ? map.getCenter() : null;
 
-  let puntosVisibles = puntos;
-  if (filtrarCerca) {
-    const cercanos = puntos.filter(p => {
-      if (p.latitud == null || p.longitud == null) return false;
-      const la = Number(p.latitud);
-      const lo = Number(p.longitud);
-      return !Number.isNaN(la) && !Number.isNaN(lo) &&
-        Math.abs(la - centroLat) <= deltaLat && Math.abs(lo - centroLon) <= deltaLon;
-    });
-    if (cercanos.length > 0) {
-      puntosVisibles = cercanos;
-    }
+  const candidatos = [];
+  for (let i = 0; i < puntos.length; i++) {
+    const p = puntos[i];
+    if (p.latitud == null || p.longitud == null) continue;
+    const la = Number(p.latitud);
+    const lo = Number(p.longitud);
+    if (Number.isNaN(la) || Number.isNaN(lo)) continue;
+
+    if (bounds && !bounds.contains([la, lo])) continue;
+
+    const distCentro = center ? calcularDistanciaMetros(center.lat, center.lng, la, lo) : 0;
+    candidatos.push({ punto: p, la, lo, distCentro });
   }
 
-  const mostrarEtiquetas = (map.getZoom() >= 14) && (puntosVisibles.length <= 60);
+  candidatos.sort((a, b) => a.distCentro - b.distCentro);
 
-  puntosVisibles.forEach(punto => {
-    if (punto.latitud != null && punto.longitud != null) {
-      const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
-      let colorCirculo = (String(punto.ruta).includes('12')) ? '#1F4E78' : '#28a745';
-      const progFmt = formatearKmTresDecimales(punto.progresiva) || punto.progresiva;
+  // Dibujamos hasta 120 puntos en vista, y etiqueta visible en los 25 más cercanos para mantener el mapa limpio y ágil
+  const maxEtiquetas = 25;
+  const maxPuntos = 120;
 
-      const circleMarker = L.circleMarker([punto.latitud, punto.longitud], {
-        radius: 5,
-        fillColor: colorCirculo,
-        color: '#fff',
-        weight: 1.5,
-        opacity: 1,
-        fillOpacity: 0.9
-      }).addTo(grupoCapa);
+  candidatos.slice(0, maxPuntos).forEach((item, idx) => {
+    const { punto, la, lo } = item;
+    const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
+    const colorCirculo = (String(punto.ruta).includes('12')) ? '#ffc107' : '#28a745';
+    const progFmt = formatearKmTresDecimales(punto.progresiva) || punto.progresiva;
 
-      circleMarker.bindPopup(`<b>Ruta:</b> ${rutaTexto}<br><b>Progresiva:</b> Km ${progFmt}<br><b>Distrito:</b> ${punto.distrito || 'N/D'}`);
+    const circleMarker = L.circleMarker([la, lo], {
+      radius: 6,
+      fillColor: colorCirculo,
+      color: '#ffffff',
+      weight: 2,
+      opacity: 1,
+      fillOpacity: 0.95
+    }).addTo(grupoCapa);
 
-      if (mostrarEtiquetas && progFmt !== "") {
-        circleMarker.bindTooltip(`Km ${progFmt}`, {
-          permanent: true,
-          direction: "top",
-          offset: [0, -4],
-          className: "etiqueta-km-mapa"
-        });
-      }
+    circleMarker.bindPopup(`<b>Ruta:</b> ${rutaTexto}<br><b>Progresiva:</b> Km ${progFmt}<br><b>Distrito:</b> ${punto.distrito || 'N/D'}`);
+
+    if (idx < maxEtiquetas && progFmt !== "") {
+      circleMarker.bindTooltip(`Km ${progFmt}`, {
+        permanent: true,
+        direction: "top",
+        offset: [0, -6],
+        className: "etiqueta-km-mapa"
+      });
     }
   });
 }
@@ -777,7 +781,8 @@ async function inicializarMapa(grupoId) {
   const cacheLocal = leerCacheProgresivas();
   if (cacheLocal && cacheLocal.length > 0 && todosLosKmMapa.length === 0) {
     todosLosKmMapa = cacheLocal;
-    dibujarPuntosEnMapa(map, todosLosKmMapa, null, null, grupoId);
+    const c = map.getCenter();
+    dibujarPuntosEnMapa(map, todosLosKmMapa, c.lat, c.lng, grupoId);
   }
 
   precargarMapaYProgresivasSegunPosicion(grupoId, map, todosLosKmMapa);
@@ -790,9 +795,10 @@ async function inicializarMapa(grupoId) {
     }
 
     const puntosFrescos = await obtenerTodosLosPuntosKMZ(clienteDB, true);
-    if (!cacheLocal && puntosFrescos.length > 0) {
-      const centroLat = ultimaPosicionPrecargada?.lat ?? null;
-      const centroLon = ultimaPosicionPrecargada?.lon ?? null;
+    if (puntosFrescos.length > 0) {
+      const c = map.getCenter();
+      const centroLat = ultimaPosicionPrecargada?.lat ?? c.lat;
+      const centroLon = ultimaPosicionPrecargada?.lon ?? c.lng;
       dibujarPuntosEnMapa(map, puntosFrescos, centroLat, centroLon, grupoId);
     }
 
@@ -992,13 +998,11 @@ async function obtenerMejorPosicionRapida() {
   const muestras = [];
   const opcionesPrecisas = { enableHighAccuracy: true, timeout: 4500, maximumAge: 0 };
 
-  // Primera lectura fresca
   try {
     const p1 = await pedirPosicionUnica(opcionesPrecisas);
     muestras.push(p1);
   } catch (_) {}
 
-  // Si la primera lectura tiene poca precisión (> 25 m), intentamos una segunda lectura rápida
   const mejorActual = muestras[0];
   if (!mejorActual || (Number.isFinite(mejorActual.coords.accuracy) && mejorActual.coords.accuracy > 25)) {
     try {
@@ -1016,7 +1020,6 @@ async function obtenerMejorPosicionRapida() {
     return muestras[0];
   }
 
-  // Respaldo si alta precisión falló
   return await pedirPosicionUnica({ enableHighAccuracy: false, timeout: 4500, maximumAge: 0 });
 }
 
