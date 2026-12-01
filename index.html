@@ -61,6 +61,20 @@ body {
   z-index: 1;
 }
 
+.etiqueta-km-mapa {
+  background: rgba(33, 37, 41, 0.88);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+}
+.etiqueta-km-mapa::before {
+  display: none;
+}
+
 .paste-zone {
   border: 2px dashed #cbd5e1;
   border-radius: 10px;
@@ -350,6 +364,7 @@ footer {
 <script>
 const mapasInstanciados = {};
 const marcadoresUsuario = {};
+const capasPuntosProgresivas = {};
 let todosLosKmMapa = [];
 let promesaCargaKm = null;
 let ultimoErrorSupabaseKm = null;
@@ -624,8 +639,14 @@ function aplicarPuntoEnFormulario(cardGrupo, punto) {
   }
 }
 
-function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null) {
+function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, grupoId = 1) {
   if (!map || !Array.isArray(puntos)) return;
+
+  if (!capasPuntosProgresivas[grupoId]) {
+    capasPuntosProgresivas[grupoId] = L.layerGroup().addTo(map);
+  }
+  const grupoCapa = capasPuntosProgresivas[grupoId];
+  grupoCapa.clearLayers();
 
   const filtrarCerca = Number.isFinite(centroLat) && Number.isFinite(centroLon);
   const deltaLat = 0.08;
@@ -645,22 +666,33 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null) {
     }
   }
 
+  const mostrarEtiquetas = (map.getZoom() >= 14) && (puntosVisibles.length <= 60);
+
   puntosVisibles.forEach(punto => {
     if (punto.latitud != null && punto.longitud != null) {
       const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
       let colorCirculo = (String(punto.ruta).includes('12')) ? '#1F4E78' : '#28a745';
       const progFmt = formatearKmTresDecimales(punto.progresiva) || punto.progresiva;
 
-      let circleMarker = L.circleMarker([punto.latitud, punto.longitud], {
-        radius: 4,
+      const circleMarker = L.circleMarker([punto.latitud, punto.longitud], {
+        radius: 5,
         fillColor: colorCirculo,
         color: '#fff',
-        weight: 1,
+        weight: 1.5,
         opacity: 1,
-        fillOpacity: 0.8
-      }).addTo(map);
+        fillOpacity: 0.9
+      }).addTo(grupoCapa);
 
       circleMarker.bindPopup(`<b>Ruta:</b> ${rutaTexto}<br><b>Progresiva:</b> Km ${progFmt}<br><b>Distrito:</b> ${punto.distrito || 'N/D'}`);
+
+      if (mostrarEtiquetas && progFmt !== "") {
+        circleMarker.bindTooltip(`Km ${progFmt}`, {
+          permanent: true,
+          direction: "top",
+          offset: [0, -4],
+          className: "etiqueta-km-mapa"
+        });
+      }
     }
   });
 }
@@ -683,7 +715,7 @@ async function precargarMapaYProgresivasSegunPosicion(grupoId, map, puntosDispon
         colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Tu posición actual", true);
         const listaPuntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : puntosDisponibles;
         if (listaPuntos && listaPuntos.length > 0) {
-          dibujarPuntosEnMapa(map, listaPuntos, lat, lon);
+          dibujarPuntosEnMapa(map, listaPuntos, lat, lon, grupoId);
         }
       }
     },
@@ -735,10 +767,17 @@ async function inicializarMapa(grupoId) {
   mapasInstanciados[grupoId] = map;
   setTimeout(() => { map.invalidateSize(); }, 250);
 
+  map.on("zoomend moveend", () => {
+    if (todosLosKmMapa.length > 0) {
+      const c = map.getCenter();
+      dibujarPuntosEnMapa(map, todosLosKmMapa, c.lat, c.lng, grupoId);
+    }
+  });
+
   const cacheLocal = leerCacheProgresivas();
   if (cacheLocal && cacheLocal.length > 0 && todosLosKmMapa.length === 0) {
     todosLosKmMapa = cacheLocal;
-    dibujarPuntosEnMapa(map, todosLosKmMapa);
+    dibujarPuntosEnMapa(map, todosLosKmMapa, null, null, grupoId);
   }
 
   precargarMapaYProgresivasSegunPosicion(grupoId, map, todosLosKmMapa);
@@ -754,7 +793,7 @@ async function inicializarMapa(grupoId) {
     if (!cacheLocal && puntosFrescos.length > 0) {
       const centroLat = ultimaPosicionPrecargada?.lat ?? null;
       const centroLon = ultimaPosicionPrecargada?.lon ?? null;
-      dibujarPuntosEnMapa(map, puntosFrescos, centroLat, centroLon);
+      dibujarPuntosEnMapa(map, puntosFrescos, centroLat, centroLon, grupoId);
     }
 
     const latVal = parseFloat(document.getElementById("lat_1")?.value);
@@ -941,28 +980,44 @@ document.addEventListener("change", async (e) => {
 });
 
 // =============================
-// 📍 GPS ACTUAL EN CADA TOQUE (SIN REPETIR UBICACIÓN VIEJA)
+// 📍 GPS CON MUESTREO RÁPIDO PARA MEJOR PRECISIÓN EN UN TOQUE
 // =============================
-function pedirPosicionDirecta(opciones) {
+function pedirPosicionUnica(opciones) {
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, reject, opciones);
   });
 }
 
-async function obtenerPosicionRapida() {
+async function obtenerMejorPosicionRapida() {
+  const muestras = [];
+  const opcionesPrecisas = { enableHighAccuracy: true, timeout: 4500, maximumAge: 0 };
+
+  // Primera lectura fresca
   try {
-    return await pedirPosicionDirecta({
-      enableHighAccuracy: true,
-      timeout: 6000,
-      maximumAge: 0
-    });
-  } catch (_) {
-    return await pedirPosicionDirecta({
-      enableHighAccuracy: false,
-      timeout: 5000,
-      maximumAge: 0
-    });
+    const p1 = await pedirPosicionUnica(opcionesPrecisas);
+    muestras.push(p1);
+  } catch (_) {}
+
+  // Si la primera lectura tiene poca precisión (> 25 m), intentamos una segunda lectura rápida
+  const mejorActual = muestras[0];
+  if (!mejorActual || (Number.isFinite(mejorActual.coords.accuracy) && mejorActual.coords.accuracy > 25)) {
+    try {
+      const p2 = await pedirPosicionUnica(opcionesPrecisas);
+      muestras.push(p2);
+    } catch (_) {}
   }
+
+  if (muestras.length > 0) {
+    muestras.sort((a, b) => {
+      const accA = Number.isFinite(a.coords.accuracy) ? a.coords.accuracy : Infinity;
+      const accB = Number.isFinite(b.coords.accuracy) ? b.coords.accuracy : Infinity;
+      return accA - accB;
+    });
+    return muestras[0];
+  }
+
+  // Respaldo si alta precisión falló
+  return await pedirPosicionUnica({ enableHighAccuracy: false, timeout: 4500, maximumAge: 0 });
 }
 
 async function activarUbicacionGPS(btn) {
@@ -982,7 +1037,7 @@ async function activarUbicacionGPS(btn) {
   btn.disabled = true;
 
   try {
-    const position = await obtenerPosicionRapida();
+    const position = await obtenerMejorPosicionRapida();
     const lat = position.coords.latitude;
     const lon = position.coords.longitude;
     const accuracy = position.coords.accuracy;
@@ -1004,6 +1059,10 @@ async function activarUbicacionGPS(btn) {
       if (clienteDB) {
         puntos = await obtenerTodosLosPuntosKMZ(clienteDB);
       }
+    }
+
+    if (map && puntos && puntos.length > 0) {
+      dibujarPuntosEnMapa(map, puntos, lat, lon, grupoId);
     }
 
     const puntoCercano = buscarKmMasCercanoEnPuntos(puntos, lat, lon);
