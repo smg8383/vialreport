@@ -544,11 +544,8 @@ function interpolarKmEntreDosPuntos(p1, p2, lat, lon) {
   return Number(kmInterpolado.toFixed(3));
 }
 
-function buscarKmMasCercanoEnPuntos(puntos, lat, lon) {
+function buscarKmMasCercanoEnPuntos(puntos, lat, lon, maxDistanciaMetros = 2500) {
   if (!puntos || puntos.length === 0) return null;
-
-  const deltaLat = 0.05;
-  const deltaLon = 0.06;
 
   let candidatos = [];
   for (let i = 0; i < puntos.length; i++) {
@@ -557,27 +554,9 @@ function buscarKmMasCercanoEnPuntos(puntos, lat, lon) {
     const latNum = Number(p.latitud);
     const lonNum = Number(p.longitud);
     if (Number.isNaN(latNum) || Number.isNaN(lonNum)) continue;
-    if (Math.abs(latNum - lat) > deltaLat || Math.abs(lonNum - lon) > deltaLon) continue;
 
     const d = calcularDistanciaMetros(lat, lon, latNum, lonNum);
-    candidatos.push({
-      ...p,
-      latNum,
-      lonNum,
-      distanciaMetros: d,
-      rutaNormalizada: normalizarRutaDesdeKMZ(p.ruta)
-    });
-  }
-
-  if (candidatos.length === 0) {
-    for (let i = 0; i < puntos.length; i++) {
-      const p = puntos[i];
-      if (p.latitud == null || p.longitud == null) continue;
-      const latNum = Number(p.latitud);
-      const lonNum = Number(p.longitud);
-      if (Number.isNaN(latNum) || Number.isNaN(lonNum)) continue;
-
-      const d = calcularDistanciaMetros(lat, lon, latNum, lonNum);
+    if (d <= maxDistanciaMetros) {
       candidatos.push({
         ...p,
         latNum,
@@ -1065,7 +1044,7 @@ async function activarUbicacionGPS(btn) {
       const accTexto = Number.isFinite(accuracy) ? ` | GPS ±${Math.round(accuracy)} m` : "";
       alert(`¡Ubicación detectada! Km ${modoTexto}: ${puntoCercano.progresiva} (${rutaLabel})${distTexto}${accTexto}`);
     } else {
-      alert(`Coordenadas detectadas (${lat.toFixed(5)}, ${lon.toFixed(5)}), pero no hay progresivas cargadas para calcular el Km.`);
+      alert(`Coordenadas detectadas (${lat.toFixed(5)}, ${lon.toFixed(5)}), pero no hay progresivas cargadas a menos de 2.5 km de tu posición.`);
     }
   } catch (err) {
     console.error("Error obteniendo GPS o calculando Km:", err);
