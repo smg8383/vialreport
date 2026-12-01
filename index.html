@@ -398,11 +398,11 @@ function guardarCacheProgresivas(puntos) {
   } catch (e) {}
 }
 
-function colocarMarcadorPosicionActual(map, grupoId, lat, lon, popupTexto = "📍 Tu posición actual", abrirPopup = true) {
+function colocarMarcadorPosicionActual(map, grupoId, lat, lon, popupTexto = "📍 Tu posición actual", abrirPopup = true, zoomNivel = 16) {
   if (!map || Number.isNaN(lat) || Number.isNaN(lon)) return;
 
   map.invalidateSize();
-  map.setView([lat, lon], 17);
+  map.setView([lat, lon], zoomNivel);
 
   if (marcadoresUsuario[grupoId]) {
     map.removeLayer(marcadoresUsuario[grupoId].marker);
@@ -418,7 +418,10 @@ function colocarMarcadorPosicionActual(map, grupoId, lat, lon, popupTexto = "�
 
 window.posicionarMapaEnEdicion = function(lat, lon, grupoId = 1) {
   const map = mapasInstanciados[grupoId];
-  colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Ubicación guardada del informe", false);
+  colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Ubicación guardada del informe", false, 16);
+  if (todosLosKmMapa.length > 0 && map) {
+    dibujarPuntosEnMapa(map, todosLosKmMapa, lat, lon, grupoId);
+  }
 };
 
 function normalizarRutaDesdeKMZ(rutaKMZ) {
@@ -629,7 +632,7 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   const grupoCapa = capasPuntosProgresivas[grupoId];
   grupoCapa.clearLayers();
 
-  const bounds = map.getBounds ? map.getBounds().pad(0.2) : null;
+  const bounds = map.getBounds ? map.getBounds().pad(0.25) : null;
 
   for (let i = 0; i < puntos.length; i++) {
     const punto = puntos[i];
@@ -666,8 +669,8 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   }
 }
 
-// Al entrar a index.html: centra el mapa en la posición actual y abre el popup "📍 Tu posición actual"
-async function precargarMapaYProgresivasSegunPosicion(grupoId, map, puntosDisponibles) {
+// Al iniciar: muestra tu ubicación actual y los puntos Km cercanos
+async function precargarMapaYProgresivasSegunPosicion(grupoId, map) {
   if (!navigator.geolocation || esModoEdicionActivo()) return;
 
   const latGuardada = parseFloat(document.getElementById("lat_1")?.value);
@@ -675,21 +678,29 @@ async function precargarMapaYProgresivasSegunPosicion(grupoId, map, puntosDispon
   if (!Number.isNaN(latGuardada) && !Number.isNaN(lonGuardada)) return;
 
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
+    async (pos) => {
       const lat = pos.coords.latitude;
       const lon = pos.coords.longitude;
       ultimaPosicionPrecargada = { lat, lon, accuracy: pos.coords.accuracy };
 
-      if (map) {
-        colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Tu posición actual", true);
-        const listaPuntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : puntosDisponibles;
-        if (listaPuntos && listaPuntos.length > 0) {
-          dibujarPuntosEnMapa(map, listaPuntos, lat, lon, grupoId);
+      if (!map) return;
+
+      colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Tu posición actual", true, 16);
+
+      let listaPuntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
+      if (!listaPuntos || listaPuntos.length === 0) {
+        const clienteDB = window.supabaseClient || window.supabase;
+        if (clienteDB) {
+          listaPuntos = await obtenerTodosLosPuntosKMZ(clienteDB);
         }
+      }
+
+      if (listaPuntos && listaPuntos.length > 0) {
+        dibujarPuntosEnMapa(map, listaPuntos, lat, lon, grupoId);
       }
     },
     () => {},
-    { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+    { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
   );
 }
 
@@ -719,7 +730,7 @@ async function inicializarMapa(grupoId) {
 
   const map = L.map(mapElementId, {
     center: [-27.4692, -58.8341],
-    zoom: 17,
+    zoom: 16,
     layers: [capaHibrido]
   });
 
@@ -750,7 +761,7 @@ async function inicializarMapa(grupoId) {
     dibujarPuntosEnMapa(map, todosLosKmMapa, c.lat, c.lng, grupoId);
   }
 
-  precargarMapaYProgresivasSegunPosicion(grupoId, map, todosLosKmMapa);
+  precargarMapaYProgresivasSegunPosicion(grupoId, map);
 
   try {
     const clienteDB = window.supabaseClient || window.supabase;
@@ -917,7 +928,7 @@ async function procesarExifYPosicionar(file, grupoId) {
 
       const map = mapasInstanciados[grupoId];
       if (map) {
-        colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 GPS extraído de la foto", true);
+        colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 GPS extraído de la foto", true, 16);
       }
 
       let puntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
@@ -926,6 +937,10 @@ async function procesarExifYPosicionar(file, grupoId) {
         if (clienteDB) {
           puntos = await obtenerTodosLosPuntosKMZ(clienteDB);
         }
+      }
+
+      if (map && puntos && puntos.length > 0) {
+        dibujarPuntosEnMapa(map, puntos, lat, lon, grupoId);
       }
 
       const puntoCercano = buscarKmMasCercanoEnPuntos(puntos, lat, lon);
@@ -1014,7 +1029,7 @@ async function activarUbicacionGPS(btn) {
     if (inputLon) inputLon.value = lon;
 
     if (map) {
-      colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Tu posición actual", true);
+      colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Tu posición actual", true, 16);
       const accuracyCircle = L.circle([lat, lon], { radius: accuracy, color: '#dc3545', fillColor: '#f03', fillOpacity: 0.2 }).addTo(map);
       if (marcadoresUsuario[grupoId]) {
         marcadoresUsuario[grupoId].circle = accuracyCircle;
