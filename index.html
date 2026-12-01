@@ -409,7 +409,7 @@ function colocarMarcadorPosicionActual(map, grupoId, lat, lon, popupTexto = "�
     if (marcadoresUsuario[grupoId].circle) map.removeLayer(marcadoresUsuario[grupoId].circle);
   }
 
-  const marker = L.marker([lat, lon]).addTo(map).bindPopup(popupTexto);
+  const marker = L.marker([lat, lon], { zIndexOffset: 1000 }).addTo(map).bindPopup(popupTexto);
   if (abrirPopup) {
     marker.openPopup();
   }
@@ -669,11 +669,12 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
 
   candidatos.sort((a, b) => a.distCentro - b.distCentro);
 
-  // Dibujamos hasta 120 puntos en vista, y etiqueta visible en los 25 más cercanos para mantener el mapa limpio y ágil
-  const maxEtiquetas = 25;
-  const maxPuntos = 120;
+  // Separación mínima en metros entre etiquetas para que no se encimen en hilera
+  const separacionMinimaMetros = map.getZoom() >= 16 ? 70 : (map.getZoom() >= 14 ? 140 : 300);
+  const etiquetasColocadasCoords = [];
+  const maxPuntos = 140;
 
-  candidatos.slice(0, maxPuntos).forEach((item, idx) => {
+  candidatos.slice(0, maxPuntos).forEach((item) => {
     const { punto, la, lo } = item;
     const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
     const colorCirculo = (String(punto.ruta).includes('12')) ? '#ffc107' : '#28a745';
@@ -690,13 +691,20 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
 
     circleMarker.bindPopup(`<b>Ruta:</b> ${rutaTexto}<br><b>Progresiva:</b> Km ${progFmt}<br><b>Distrito:</b> ${punto.distrito || 'N/D'}`);
 
-    if (idx < maxEtiquetas && progFmt !== "") {
-      circleMarker.bindTooltip(`Km ${progFmt}`, {
-        permanent: true,
-        direction: "top",
-        offset: [0, -6],
-        className: "etiqueta-km-mapa"
-      });
+    if (progFmt !== "" && map.getZoom() >= 13) {
+      const muyCercaDeOtraEtiqueta = etiquetasColocadasCoords.some(
+        (coord) => calcularDistanciaMetros(la, lo, coord.la, coord.lo) < separacionMinimaMetros
+      );
+
+      if (!muyCercaDeOtraEtiqueta) {
+        etiquetasColocadasCoords.push({ la, lo });
+        circleMarker.bindTooltip(`Km ${progFmt}`, {
+          permanent: true,
+          direction: "top",
+          offset: [0, -6],
+          className: "etiqueta-km-mapa"
+        });
+      }
     }
   });
 }
