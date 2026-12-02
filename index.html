@@ -470,13 +470,26 @@ function calcularDistanciaMetros(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-async function obtenerTodosLosPuntosKMZ(clienteDB, forzarRed = false) {
+function obtenerClienteSupabase() {
+  if (window.supabaseClient && typeof window.supabaseClient.from === "function") return window.supabaseClient;
+  if (window.db && typeof window.db.from === "function") return window.db;
+  if (window.sb && typeof window.sb.from === "function") return window.sb;
+  if (window.supabase && typeof window.supabase.from === "function") return window.supabase;
+  return null;
+}
+
+async function obtenerTodosLosPuntosKMZ(clienteDB = null, forzarRed = false) {
   if (!forzarRed && todosLosKmMapa.length > 0) {
     return todosLosKmMapa;
   }
 
-  if (!forzarRed && promesaCargaKm) {
+  if (promesaCargaKm) {
     return promesaCargaKm;
+  }
+
+  const db = clienteDB || obtenerClienteSupabase();
+  if (!db) {
+    return todosLosKmMapa;
   }
 
   promesaCargaKm = (async () => {
@@ -485,31 +498,34 @@ async function obtenerTodosLosPuntosKMZ(clienteDB, forzarRed = false) {
     const tamanoPagina = 1000;
     let desde = 0;
 
-    while (true) {
-      const { data, error } = await clienteDB
-        .from('progresivas')
-        .select('id, ruta, progresiva, distrito, latitud, longitud')
-        .range(desde, desde + tamanoPagina - 1);
+    try {
+      while (true) {
+        const { data, error } = await db
+          .from('progresivas')
+          .select('id, ruta, progresiva, distrito, latitud, longitud')
+          .range(desde, desde + tamanoPagina - 1);
 
-      if (error) {
-        console.error("Error cargando progresivas:", error);
-        ultimoErrorSupabaseKm = error.message || "Error desconocido en Supabase";
-        break;
+        if (error) {
+          console.error("Error cargando progresivas:", error);
+          ultimoErrorSupabaseKm = error.message || "Error desconocido en Supabase";
+          break;
+        }
+
+        if (!data || data.length === 0) break;
+
+        acumulados = acumulados.concat(data);
+        if (data.length < tamanoPagina) break;
+        desde += tamanoPagina;
       }
 
-      if (!data || data.length === 0) break;
-
-      acumulados = acumulados.concat(data);
-      if (data.length < tamanoPagina) break;
-      desde += tamanoPagina;
+      if (acumulados.length > 0) {
+        todosLosKmMapa = acumulados;
+        guardarCacheProgresivas(acumulados);
+      }
+    } finally {
+      promesaCargaKm = null;
     }
 
-    if (acumulados.length > 0) {
-      todosLosKmMapa = acumulados;
-      guardarCacheProgresivas(acumulados);
-    }
-
-    promesaCargaKm = null;
     return todosLosKmMapa.length > 0 ? todosLosKmMapa : acumulados;
   })();
 
@@ -632,7 +648,7 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   const grupoCapa = capasPuntosProgresivas[grupoId];
   grupoCapa.clearLayers();
 
-  const bounds = map.getBounds ? map.getBounds().pad(0.25) : null;
+  const bounds = map.getBounds ? map.getBounds().pad(0.35) : null;
 
   for (let i = 0; i < puntos.length; i++) {
     const punto = puntos[i];
@@ -669,16 +685,21 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   }
 }
 
-async function precargarTodasLasProgresivasAlAbrir(reintentos = 6) {
-  const clienteDB = window.supabaseClient || window.supabase;
+async function precargarTodasLasProgresivasAlAbrir(reintentos = 8) {
+  if (todosLosKmMapa.length > 0 && !promesaCargaKm) {
+    return todosLosKmMapa;
+  }
+
+  const clienteDB = obtenerClienteSupabase();
   if (!clienteDB) {
     if (reintentos > 0) {
-      setTimeout(() => precargarTodasLasProgresivasAlAbrir(reintentos - 1), 350);
+      await new Promise((r) => setTimeout(r, 300));
+      return precargarTodasLasProgresivasAlAbrir(reintentos - 1);
     }
     return todosLosKmMapa;
   }
 
-  const puntos = await obtenerTodosLosPuntosKMZ(clienteDB, true);
+  const puntos = await obtenerTodosLosPuntosKMZ(clienteDB, false);
   const map = mapasInstanciados[1];
   if (map && puntos.length > 0) {
     const c = map.getCenter();
@@ -716,7 +737,7 @@ async function precargarMapaYProgresivasSegunPosicion(grupoId, map) {
       }
     },
     () => {},
-    { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
+    { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
   );
 }
 
@@ -761,7 +782,7 @@ async function inicializarMapa(grupoId) {
   ).addTo(map);
 
   mapasInstanciados[grupoId] = map;
-  setTimeout(() => { map.invalidateSize(); }, 250);
+  setTimeout(() => { map.invalidateSize(); }, 200);
 
   map.on("zoomend moveend", () => {
     if (todosLosKmMapa.length > 0) {
@@ -778,7 +799,6 @@ async function inicializarMapa(grupoId) {
   }
 
   precargarMapaYProgresivasSegunPosicion(grupoId, map);
-  precargarTodasLasProgresivasAlAbrir();
 
   const latVal = parseFloat(document.getElementById("lat_1")?.value);
   const lonVal = parseFloat(document.getElementById("lon_1")?.value);
@@ -902,7 +922,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   precargarTodasLasProgresivasAlAbrir();
-  setTimeout(() => { inicializarMapa(1); }, 250);
+  setTimeout(() => { inicializarMapa(1); }, 150);
   const yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 });
