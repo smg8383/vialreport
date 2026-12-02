@@ -669,7 +669,27 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   }
 }
 
-// Al iniciar: muestra tu ubicación actual y los puntos Km cercanos
+async function precargarTodasLasProgresivasAlAbrir(reintentos = 6) {
+  const clienteDB = window.supabaseClient || window.supabase;
+  if (!clienteDB) {
+    if (reintentos > 0) {
+      setTimeout(() => precargarTodasLasProgresivasAlAbrir(reintentos - 1), 350);
+    }
+    return todosLosKmMapa;
+  }
+
+  const puntos = await obtenerTodosLosPuntosKMZ(clienteDB, true);
+  const map = mapasInstanciados[1];
+  if (map && puntos.length > 0) {
+    const c = map.getCenter();
+    const centroLat = ultimaPosicionPrecargada?.lat ?? c.lat;
+    const centroLon = ultimaPosicionPrecargada?.lon ?? c.lng;
+    dibujarPuntosEnMapa(map, puntos, centroLat, centroLon, 1);
+  }
+  return puntos;
+}
+
+// Al iniciar: muestra tu ubicación actual y los puntos Km cercanos ya precargados
 async function precargarMapaYProgresivasSegunPosicion(grupoId, map) {
   if (!navigator.geolocation || esModoEdicionActivo()) return;
 
@@ -687,13 +707,9 @@ async function precargarMapaYProgresivasSegunPosicion(grupoId, map) {
 
       colocarMarcadorPosicionActual(map, grupoId, lat, lon, "📍 Tu posición actual", true, 16);
 
-      let listaPuntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
-      if (!listaPuntos || listaPuntos.length === 0) {
-        const clienteDB = window.supabaseClient || window.supabase;
-        if (clienteDB) {
-          listaPuntos = await obtenerTodosLosPuntosKMZ(clienteDB);
-        }
-      }
+      const listaPuntos = todosLosKmMapa.length > 0
+        ? todosLosKmMapa
+        : (await precargarTodasLasProgresivasAlAbrir());
 
       if (listaPuntos && listaPuntos.length > 0) {
         dibujarPuntosEnMapa(map, listaPuntos, lat, lon, grupoId);
@@ -762,29 +778,12 @@ async function inicializarMapa(grupoId) {
   }
 
   precargarMapaYProgresivasSegunPosicion(grupoId, map);
+  precargarTodasLasProgresivasAlAbrir();
 
-  try {
-    const clienteDB = window.supabaseClient || window.supabase;
-    if (!clienteDB) {
-      setTimeout(() => inicializarMapa(grupoId), 500);
-      return;
-    }
-
-    const puntosFrescos = await obtenerTodosLosPuntosKMZ(clienteDB, true);
-    if (puntosFrescos.length > 0) {
-      const c = map.getCenter();
-      const centroLat = ultimaPosicionPrecargada?.lat ?? c.lat;
-      const centroLon = ultimaPosicionPrecargada?.lon ?? c.lng;
-      dibujarPuntosEnMapa(map, puntosFrescos, centroLat, centroLon, grupoId);
-    }
-
-    const latVal = parseFloat(document.getElementById("lat_1")?.value);
-    const lonVal = parseFloat(document.getElementById("lon_1")?.value);
-    if (!Number.isNaN(latVal) && !Number.isNaN(lonVal)) {
-      window.posicionarMapaEnEdicion(latVal, lonVal, grupoId);
-    }
-  } catch (err) {
-    console.error("Error cargando progresivas en mapa:", err);
+  const latVal = parseFloat(document.getElementById("lat_1")?.value);
+  const lonVal = parseFloat(document.getElementById("lon_1")?.value);
+  if (!Number.isNaN(latVal) && !Number.isNaN(lonVal)) {
+    window.posicionarMapaEnEdicion(latVal, lonVal, grupoId);
   }
 }
 
@@ -902,6 +901,7 @@ document.addEventListener("DOMContentLoaded", () => {
     inputFecha1.value = obtenerFechaHoyLocalIndex();
   }
 
+  precargarTodasLasProgresivasAlAbrir();
   setTimeout(() => { inicializarMapa(1); }, 250);
   const yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
@@ -933,10 +933,7 @@ async function procesarExifYPosicionar(file, grupoId) {
 
       let puntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
       if (!puntos || puntos.length === 0) {
-        const clienteDB = window.supabaseClient || window.supabase;
-        if (clienteDB) {
-          puntos = await obtenerTodosLosPuntosKMZ(clienteDB);
-        }
+        puntos = await precargarTodasLasProgresivasAlAbrir();
       }
 
       if (map && puntos && puntos.length > 0) {
@@ -1038,10 +1035,7 @@ async function activarUbicacionGPS(btn) {
 
     let puntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
     if (!puntos || puntos.length === 0) {
-      const clienteDB = window.supabaseClient || window.supabase;
-      if (clienteDB) {
-        puntos = await obtenerTodosLosPuntosKMZ(clienteDB);
-      }
+      puntos = await precargarTodasLasProgresivasAlAbrir();
     }
 
     if (map && puntos && puntos.length > 0) {
