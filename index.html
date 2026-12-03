@@ -532,41 +532,12 @@ async function obtenerTodosLosPuntosKMZ(clienteDB = null, forzarRed = false) {
   return promesaCargaKm;
 }
 
-function interpolarKmEntreDosPuntos(p1, p2, lat, lon) {
-  const km1 = parsearProgresivaNumerica(p1.progresiva);
-  const km2 = parsearProgresivaNumerica(p2.progresiva);
-  if (Number.isNaN(km1) || Number.isNaN(km2) || km1 === km2) {
-    return null;
-  }
-
-  const latRef = Number(p1.latitud);
-  const metersPerDegLat = 111320;
-  const metersPerDegLon = 111320 * Math.cos((latRef * Math.PI) / 180);
-
-  const ax = 0;
-  const ay = 0;
-  const bx = (Number(p2.longitud) - Number(p1.longitud)) * metersPerDegLon;
-  const by = (Number(p2.latitud) - Number(p1.latitud)) * metersPerDegLat;
-  const px = (lon - Number(p1.longitud)) * metersPerDegLon;
-  const py = (lat - Number(p1.latitud)) * metersPerDegLat;
-
-  const abx = bx - ax;
-  const aby = by - ay;
-  const lenSq = abx * abx + aby * aby;
-  if (lenSq <= 1) return null;
-
-  const tRaw = ((px - ax) * abx + (py - ay) * aby) / lenSq;
-  if (tRaw < -0.25 || tRaw > 1.25) return null;
-
-  const t = Math.max(0, Math.min(1, tRaw));
-  const kmInterpolado = km1 + t * (km2 - km1);
-  return Number(kmInterpolado.toFixed(3));
-}
-
 function buscarKmMasCercanoEnPuntos(puntos, lat, lon, maxDistanciaMetros = Infinity) {
   if (!puntos || puntos.length === 0) return null;
 
-  let candidatos = [];
+  let masCercano = null;
+  let menorDistancia = Infinity;
+
   for (let i = 0; i < puntos.length; i++) {
     const p = puntos[i];
     if (p.latitud == null || p.longitud == null) continue;
@@ -575,49 +546,27 @@ function buscarKmMasCercanoEnPuntos(puntos, lat, lon, maxDistanciaMetros = Infin
     if (Number.isNaN(latNum) || Number.isNaN(lonNum)) continue;
 
     const d = calcularDistanciaMetros(lat, lon, latNum, lonNum);
-    if (d <= maxDistanciaMetros) {
-      candidatos.push({
+    if (d <= maxDistanciaMetros && d < menorDistancia) {
+      menorDistancia = d;
+      masCercano = {
         ...p,
         latNum,
         lonNum,
         distanciaMetros: d,
         rutaNormalizada: normalizarRutaDesdeKMZ(p.ruta)
-      });
+      };
     }
   }
 
-  if (candidatos.length === 0) return null;
+  if (!masCercano) return null;
 
-  candidatos.sort((a, b) => a.distanciaMetros - b.distanciaMetros);
-  const masCercano = candidatos[0];
-
-  const kmPrimero = parsearProgresivaNumerica(masCercano.progresiva);
-  let segundoMismaRuta = null;
-  if (!Number.isNaN(kmPrimero)) {
-    segundoMismaRuta = candidatos.find((c, idx) => {
-      if (idx === 0) return false;
-      const mismaRuta = (c.rutaNormalizada || String(c.ruta || "")) === (masCercano.rutaNormalizada || String(masCercano.ruta || ""));
-      const kmC = parsearProgresivaNumerica(c.progresiva);
-      return mismaRuta && !Number.isNaN(kmC) && kmC !== kmPrimero;
-    }) || null;
-  }
-
-  let progresivaFinal = formatearKmTresDecimales(masCercano.progresiva);
-  let interpolado = false;
-
-  if (segundoMismaRuta) {
-    const kmInterp = interpolarKmEntreDosPuntos(masCercano, segundoMismaRuta, lat, lon);
-    if (kmInterp != null) {
-      progresivaFinal = kmInterp.toFixed(3);
-      interpolado = true;
-    }
-  }
+  const progDirecta = formatearKmTresDecimales(masCercano.progresiva);
 
   return {
     ...masCercano,
-    progresiva: progresivaFinal,
-    progresivaNodo: formatearKmTresDecimales(masCercano.progresiva),
-    interpolado,
+    progresiva: progDirecta,
+    progresivaNodo: progDirecta,
+    interpolado: false,
     distanciaMetros: Math.round(masCercano.distanciaMetros)
   };
 }
@@ -639,7 +588,6 @@ function aplicarPuntoEnFormulario(cardGrupo, punto) {
   }
 }
 
-// Dibuja solo puntos cercanos / dentro de la vista para no colgar el celular
 function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, grupoId = 1) {
   if (!map || !Array.isArray(puntos)) return;
 
@@ -718,7 +666,6 @@ async function precargarTodasLasProgresivasAlAbrir(reintentos = 8) {
   return puntos;
 }
 
-// Al iniciar: muestra tu ubicación actual y los puntos Km cercanos ya precargados
 async function precargarMapaYProgresivasSegunPosicion(grupoId, map) {
   if (!navigator.geolocation || esModoEdicionActivo()) return;
 
@@ -1081,9 +1028,8 @@ async function activarUbicacionGPS(btn) {
 
       const rutaLabel = puntoCercano.rutaNormalizada || puntoCercano.ruta || "";
       const distTexto = puntoCercano.distanciaMetros != null ? ` (~${puntoCercano.distanciaMetros} m)` : "";
-      const modoTexto = puntoCercano.interpolado ? "interpolado" : "más cercano";
       const accTexto = Number.isFinite(accuracy) ? ` | GPS ±${Math.round(accuracy)} m` : "";
-      alert(`¡Ubicación detectada! Km ${modoTexto}: ${puntoCercano.progresiva} (${rutaLabel})${distTexto}${accTexto}`);
+      alert(`¡Ubicación detectada! Km más cercano: ${puntoCercano.progresiva} (${rutaLabel})${distTexto}${accTexto}`);
     } else {
       alert(`Coordenadas detectadas (${lat.toFixed(5)}, ${lon.toFixed(5)}), pero no hay progresivas cargadas en la base.`);
     }
