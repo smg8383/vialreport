@@ -1,4 +1,4 @@
-
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -319,6 +319,33 @@
   <div id="contenedor"></div>
 </div>
 
+<!-- Modal para elegir compartir fotos en WhatsApp CON o SIN estampa -->
+<div class="modal fade" id="modalCompartirWhatsApp" tabindex="-1" aria-labelledby="modalCompartirWhatsAppLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content border-0 shadow rounded-4">
+      <div class="modal-header border-0 pb-1">
+        <h6 class="modal-title fw-bold text-dark" id="modalCompartirWhatsAppLabel">
+          <i class="bi bi-whatsapp text-success me-1"></i> Compartir fotos
+        </h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body pt-2 pb-3 text-center">
+        <p class="small text-muted mb-3">¿Cómo querés enviar las fotos del informe?</p>
+        <div class="d-grid gap-2">
+          <button type="button" id="btnWhatsAppConEstampa" class="btn btn-success btn-sm rounded-pill py-2 fw-semibold">
+            <i class="bi bi-card-text me-1"></i> Con estampa
+          </button>
+          <button type="button" id="btnWhatsAppSinEstampa" class="btn btn-outline-success btn-sm rounded-pill py-2 fw-semibold">
+            <i class="bi bi-image me-1"></i> Sin estampa
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
 <script>
 const supabaseClient = supabase.createClient(
   "https://yepethuzzretakioqyqy.supabase.co",
@@ -326,6 +353,17 @@ const supabaseClient = supabase.createClient(
 );
 
 const CLAVE_TITULO_PDF = "vialReportTituloPDF";
+let informeIdPendienteWhatsApp = null;
+let modalWhatsAppInstancia = null;
+
+function obtenerModalWhatsApp() {
+  const el = document.getElementById("modalCompartirWhatsApp");
+  if (!el || !window.bootstrap?.Modal) return null;
+  if (!modalWhatsAppInstancia) {
+    modalWhatsAppInstancia = new window.bootstrap.Modal(el);
+  }
+  return modalWhatsAppInstancia;
+}
 
 function obtenerTituloInformePDF() {
   const inputTitulo = document.getElementById("tituloInformePDF");
@@ -372,7 +410,6 @@ function coincideFiltroKm(kmRegistro, filtroKmTexto) {
   const kmRegStr = String(kmRegistro ?? "").trim();
   if (!kmRegStr) return false;
 
-  // Rango tipo "50 - 65" o "50-65"
   const partesRango = consulta.split(/\s*-\s*/);
   if (partesRango.length === 2 && partesRango[0] !== "" && partesRango[1] !== "") {
     const minKm = parsearNumeroKm(partesRango[0]);
@@ -586,7 +623,7 @@ document.addEventListener("change", (e) => {
   }
 });
 
-// 🔧 RENDER INFORMES (Con botón eliminar perfectamente centrado)
+// 🔧 RENDER INFORMES
 function renderInformes(data) {
   const contenedor = document.getElementById("contenedor");
   contenedor.innerHTML = "";
@@ -641,7 +678,7 @@ function renderInformes(data) {
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
             <div class="form-check m-0">
               <input type="checkbox" class="form-check-input" id="obs_${r.id}" checked>
-              <label class="form-check-label small text-muted" for="obs_${r.id}">Incluir observación en PDF</label>
+              <label class="form-check-label small text-muted" for="obs_${r.id}">Incluir observación en PDF / estampa</label>
             </div>
 
             <!-- Botones de acción principales -->
@@ -649,7 +686,7 @@ function renderInformes(data) {
               <button class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="generarPDF(${r.id})">
                 <i class="bi bi-file-earmark-pdf"></i> PDF
               </button>
-              <button class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="compartirWhatsApp(${r.id})">
+              <button class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="abrirModalWhatsApp(${r.id})">
                 <i class="bi bi-whatsapp"></i> WhatsApp
               </button>
               <button class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-semibold text-dark shadow-sm" onclick="editarInforme(${r.id})">
@@ -681,6 +718,19 @@ async function getBase64ImageFromURL(url) {
     reader.onloadend = () => resolve(reader.result);
     reader.readAsDataURL(blob);
   });
+}
+
+// 📷 OBTENER ARCHIVO ORIGINAL SIN ESTAMPA
+async function obtenerArchivoFotoSinEstampa(imagenSrc, nombreArchivo) {
+  const res = await fetch(imagenSrc);
+  if (!res.ok) {
+    throw new Error("No se pudo descargar la imagen original.");
+  }
+  const blobOriginal = await res.blob();
+  const tipoMime = blobOriginal.type && blobOriginal.type.startsWith("image/")
+    ? blobOriginal.type
+    : "image/jpeg";
+  return new File([blobOriginal], nombreArchivo, { type: tipoMime });
 }
 
 // 🖼️ ESTAMPADO DE DATOS EN LA FOTO (CANVAS - ARRIBA A LA IZQUIERDA, LETRA COMPACTA Y POCO ALTO)
@@ -794,12 +844,41 @@ async function procesarFotoConMarcaDeAgua(imagenSrc, datos) {
   });
 }
 
-// 📲 COMPARTIR WHATSAPP
-async function compartirWhatsApp(id) {
+function abrirModalWhatsApp(id) {
+  informeIdPendienteWhatsApp = id;
+  const modal = obtenerModalWhatsApp();
+  if (modal) {
+    modal.show();
+  } else {
+    const conEstampa = confirm("¿Querés compartir las fotos CON estampa? (Aceptar = Con estampa, Cancelar = Sin estampa)");
+    compartirWhatsApp(id, conEstampa);
+  }
+}
+
+document.getElementById("btnWhatsAppConEstampa")?.addEventListener("click", async () => {
+  const id = informeIdPendienteWhatsApp;
+  obtenerModalWhatsApp()?.hide();
+  if (id != null) await compartirWhatsApp(id, true);
+});
+
+document.getElementById("btnWhatsAppSinEstampa")?.addEventListener("click", async () => {
+  const id = informeIdPendienteWhatsApp;
+  obtenerModalWhatsApp()?.hide();
+  if (id != null) await compartirWhatsApp(id, false);
+});
+
+// 📲 COMPARTIR WHATSAPP (CON O SIN ESTAMPA)
+async function compartirWhatsApp(id, conEstampa = true) {
   const { data: r } = await supabaseClient.from("informes").select("*").eq("id", id).single();
   if (!r) return;
 
-  const incluirObs = document.getElementById(`obs_${id}`).checked;
+  if (!r.imagenes || r.imagenes.length === 0) {
+    alert("Este registro no contiene imágenes asociadas.");
+    return;
+  }
+
+  const obsCheckbox = document.getElementById(`obs_${id}`);
+  const incluirObs = obsCheckbox ? obsCheckbox.checked : true;
   const observacionTexto = incluirObs ? r.observacion : '';
 
   const datosReporte = {
@@ -812,38 +891,45 @@ async function compartirWhatsApp(id) {
     observacion: observacionTexto
   };
 
-  if (r.imagenes && r.imagenes.length > 0) {
-    try {
-      let archivosParaCompartir = [];
+  try {
+    const archivosParaCompartir = [];
+    const sufijo = conEstampa ? "" : "_sin_estampa";
 
-      for (let i = 0; i < r.imagenes.length; i++) {
-        const fotoSrc = r.imagenes[i];
+    for (let i = 0; i < r.imagenes.length; i++) {
+      const fotoSrc = r.imagenes[i];
+      const nombreBase = `Informe_${datosReporte.ruta}_Km_${datosReporte.km}${sufijo}_(${i + 1}).jpg`;
+
+      if (conEstampa) {
         const blobFoto = await procesarFotoConMarcaDeAgua(fotoSrc, datosReporte);
-        const file = new File([blobFoto], `Informe_${datosReporte.ruta}_Km_${datosReporte.km}_(${i + 1}).jpg`, { type: 'image/jpeg' });
-        archivosParaCompartir.push(file);
-      }
-
-      if (navigator.canShare && navigator.canShare({ files: archivosParaCompartir })) {
-        await navigator.share({ files: archivosParaCompartir });
-        return;
+        archivosParaCompartir.push(new File([blobFoto], nombreBase, { type: 'image/jpeg' }));
       } else {
-        archivosParaCompartir.forEach((file, index) => {
-          const url = URL.createObjectURL(file);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = file.name;
-          setTimeout(() => { a.click(); }, index * 300);
-        });
-
-        alert(`¡Se procesaron y descargaron las ${archivosParaCompartir.length} fotos con sus marcas de agua!`);
-        return;
+        const archivoOriginal = await obtenerArchivoFotoSinEstampa(fotoSrc, nombreBase);
+        archivosParaCompartir.push(archivoOriginal);
       }
-    } catch (e) {
-      console.error("Error al procesar las fotos:", e);
-      alert("Hubo un error al procesar las imágenes.");
     }
-  } else {
-    alert("Este registro no contiene imágenes asociadas.");
+
+    if (navigator.canShare && navigator.canShare({ files: archivosParaCompartir })) {
+      await navigator.share({ files: archivosParaCompartir });
+      return;
+    }
+
+    archivosParaCompartir.forEach((file, index) => {
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      setTimeout(() => {
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, index * 300);
+    });
+
+    const tipoTexto = conEstampa ? "con estampa" : "sin estampa";
+    alert(`¡Se prepararon y descargaron las ${archivosParaCompartir.length} fotos (${tipoTexto})!`);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    console.error("Error al procesar las fotos:", e);
+    alert("Hubo un error al procesar las imágenes para compartir.");
   }
 }
 
@@ -1164,7 +1250,7 @@ async function generarPDFMultiple() {
   doc.save("informe_multiple.pdf");
 }
 
-// 📄 PDF UNIFICADO POR RANGO DE FECHAS (respetando también filtro de Km si está cargado)
+// 📄 PDF UNIFICADO POR RANGO DE FECHAS
 async function generarPDFRangoFechas() {
   const fechaDesde = document.getElementById("rangoFechaDesde").value;
   const fechaHasta = document.getElementById("rangoFechaHasta").value;
@@ -1359,3 +1445,5 @@ inicializar();
   document.getElementById("year").textContent = new Date().getFullYear();
 </script>
 
+</body>
+</html>
