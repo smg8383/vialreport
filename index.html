@@ -479,7 +479,7 @@ function obtenerClienteSupabase() {
 }
 
 async function obtenerTodosLosPuntosKMZ(clienteDB = null, forzarRed = false) {
-  if (!forzarRed && todosLosKmMapa.length > 0) {
+  if (!forzarRed && todosLosKmMapa.length > 0 && !promesaCargaKm) {
     return todosLosKmMapa;
   }
 
@@ -563,7 +563,7 @@ function interpolarKmEntreDosPuntos(p1, p2, lat, lon) {
   return Number(kmInterpolado.toFixed(3));
 }
 
-function buscarKmMasCercanoEnPuntos(puntos, lat, lon, maxDistanciaMetros = 2500) {
+function buscarKmMasCercanoEnPuntos(puntos, lat, lon, maxDistanciaMetros = Infinity) {
   if (!puntos || puntos.length === 0) return null;
 
   let candidatos = [];
@@ -648,7 +648,7 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   const grupoCapa = capasPuntosProgresivas[grupoId];
   grupoCapa.clearLayers();
 
-  const bounds = map.getBounds ? map.getBounds().pad(0.35) : null;
+  const mostrarEtiquetas = map.getZoom() >= 15;
 
   for (let i = 0; i < puntos.length; i++) {
     const punto = puntos[i];
@@ -656,8 +656,6 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
     const la = Number(punto.latitud);
     const lo = Number(punto.longitud);
     if (Number.isNaN(la) || Number.isNaN(lo)) continue;
-
-    if (bounds && !bounds.contains([la, lo])) continue;
 
     const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
     const colorCirculo = (String(punto.ruta).includes('12')) ? '#ffc107' : '#28a745';
@@ -674,7 +672,7 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
 
     circleMarker.bindPopup(`<b>Ruta:</b> ${rutaTexto}<br><b>Progresiva:</b> Km ${progFmt}<br><b>Distrito:</b> ${punto.distrito || 'N/D'}`);
 
-    if (progFmt !== "" && map.getZoom() >= 13) {
+    if (progFmt !== "" && mostrarEtiquetas) {
       circleMarker.bindTooltip(`Km ${progFmt}`, {
         permanent: true,
         direction: "top",
@@ -952,7 +950,9 @@ async function procesarExifYPosicionar(file, grupoId) {
       }
 
       let puntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
-      if (!puntos || puntos.length === 0) {
+      if (promesaCargaKm) {
+        puntos = await promesaCargaKm;
+      } else if (!puntos || puntos.length === 0) {
         puntos = await precargarTodasLasProgresivasAlAbrir();
       }
 
@@ -1054,7 +1054,9 @@ async function activarUbicacionGPS(btn) {
     }
 
     let puntos = todosLosKmMapa.length > 0 ? todosLosKmMapa : leerCacheProgresivas();
-    if (!puntos || puntos.length === 0) {
+    if (promesaCargaKm) {
+      puntos = await promesaCargaKm;
+    } else if (!puntos || puntos.length === 0) {
       puntos = await precargarTodasLasProgresivasAlAbrir();
     }
 
@@ -1073,7 +1075,7 @@ async function activarUbicacionGPS(btn) {
       const accTexto = Number.isFinite(accuracy) ? ` | GPS ±${Math.round(accuracy)} m` : "";
       alert(`¡Ubicación detectada! Km ${modoTexto}: ${puntoCercano.progresiva} (${rutaLabel})${distTexto}${accTexto}`);
     } else {
-      alert(`Coordenadas detectadas (${lat.toFixed(5)}, ${lon.toFixed(5)}), pero no hay progresivas cargadas a menos de 2.5 km de tu posición.`);
+      alert(`Coordenadas detectadas (${lat.toFixed(5)}, ${lon.toFixed(5)}), pero no hay progresivas cargadas en la base.`);
     }
   } catch (err) {
     console.error("Error obteniendo GPS o calculando Km:", err);
