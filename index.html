@@ -639,6 +639,7 @@ function aplicarPuntoEnFormulario(cardGrupo, punto) {
   }
 }
 
+// Dibuja solo puntos cercanos / dentro de la vista para no colgar el celular
 function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, grupoId = 1) {
   if (!map || !Array.isArray(puntos)) return;
 
@@ -648,14 +649,21 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
   const grupoCapa = capasPuntosProgresivas[grupoId];
   grupoCapa.clearLayers();
 
+  const bounds = map.getBounds ? map.getBounds().pad(0.35) : null;
   const mostrarEtiquetas = map.getZoom() >= 15;
+  let dibujados = 0;
+  const maxMarcadoresEnPantalla = 120;
 
   for (let i = 0; i < puntos.length; i++) {
+    if (dibujados >= maxMarcadoresEnPantalla) break;
+
     const punto = puntos[i];
     if (punto.latitud == null || punto.longitud == null) continue;
     const la = Number(punto.latitud);
     const lo = Number(punto.longitud);
     if (Number.isNaN(la) || Number.isNaN(lo)) continue;
+
+    if (bounds && !bounds.contains([la, lo])) continue;
 
     const rutaTexto = normalizarRutaDesdeKMZ(punto.ruta) || punto.ruta;
     const colorCirculo = (String(punto.ruta).includes('12')) ? '#ffc107' : '#28a745';
@@ -680,6 +688,8 @@ function dibujarPuntosEnMapa(map, puntos, centroLat = null, centroLon = null, gr
         className: "etiqueta-km-mapa"
       });
     }
+
+    dibujados++;
   }
 }
 
