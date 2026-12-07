@@ -642,13 +642,12 @@ document.getElementById("form").addEventListener("submit", async (e) => {
       limpiarTodosLosCamposFormulario();
       ocultarCarga();
       alert("Datos actualizados y guardados correctamente ✅");
+      window.location.href = "visor.html";
     } else {
       limpiarFotosYPreviews();
       ocultarCarga();
-      alert("Guardado correctamente ✅");
+      alert("Guardado correctamente ✅ Listo para seguir cargando.");
     }
-
-    window.location.href = "visor.html";
   } catch (err) {
     console.error("Error inesperado al guardar:", err);
     alert("Ocurrió un error inesperado al guardar: " + (err?.message || err));
