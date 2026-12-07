@@ -320,6 +320,18 @@
           </div>
           <div class="form-text" style="font-size: 11px;">Buscá un Km puntual (ej. <code>59.8</code>) o rango (ej. <code>50-65</code>).</div>
         </div>
+
+        <!-- Consulta por Observación -->
+        <div class="col-md-6 col-lg-4">
+          <label for="filterObservacion" class="form-label small fw-semibold text-secondary">Buscar en observación</label>
+          <input
+            type="text"
+            id="filterObservacion"
+            class="form-control form-control-sm"
+            placeholder="Ej: losas cortas"
+          >
+          <div class="form-text" style="font-size: 11px;">Filtra por texto en la observación (ignora mayúsculas y tildes).</div>
+        </div>
       </div>
     </div>
   </div>
@@ -516,6 +528,26 @@ function coincideFiltroKm(kmRegistro, filtroKmTexto) {
   return false;
 }
 
+// 📝 CONSULTA POR OBSERVACIÓN (ignora mayúsculas y tildes; exige todas las palabras)
+function normalizarTexto(texto) {
+  return String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function coincideFiltroObservacion(obsRegistro, filtroObsTexto) {
+  const consultaNorm = normalizarTexto(filtroObsTexto);
+  if (!consultaNorm) return true;
+
+  const obsNorm = normalizarTexto(obsRegistro);
+  if (!obsNorm) return false;
+
+  const palabras = consultaNorm.split(/\s+/).filter(Boolean);
+  return palabras.every((palabra) => obsNorm.includes(palabra));
+}
+
 function limpiarFiltrosVisor() {
   document.getElementById("filterFecha").value = "";
   document.getElementById("filterEmpresa").value = "";
@@ -523,6 +555,7 @@ function limpiarFiltrosVisor() {
   document.getElementById("filterSubtramo").value = "";
   document.getElementById("filterSubtarea").value = "";
   document.getElementById("filterKm").value = "";
+  document.getElementById("filterObservacion").value = "";
   cargar(true);
 }
 
@@ -626,8 +659,17 @@ async function cargar(resetearLimite = true) {
   const subtramo = document.getElementById("filterSubtramo").value;
   const subtarea = document.getElementById("filterSubtarea").value;
   const kmFiltro = document.getElementById("filterKm").value;
+  const obsFiltro = document.getElementById("filterObservacion").value;
 
-  const hayFiltros = Boolean(fecha || empresa || ruta || subtramo || subtarea || (kmFiltro && kmFiltro.trim()));
+  const hayFiltros = Boolean(
+    fecha ||
+    empresa ||
+    ruta ||
+    subtramo ||
+    subtarea ||
+    (kmFiltro && kmFiltro.trim()) ||
+    (obsFiltro && obsFiltro.trim())
+  );
 
   let query = aplicarFiltroOrganizacion(
     supabaseClient
@@ -646,7 +688,7 @@ async function cargar(resetearLimite = true) {
     .order("fecha", { ascending: false })
     .order("id", { ascending: false });
 
-  if (!hayFiltros && !kmFiltro) {
+  if (!hayFiltros) {
     query = query.limit(limiteActualVisible + 1);
   }
 
@@ -658,7 +700,9 @@ async function cargar(resetearLimite = true) {
     return;
   }
 
-  const filtrados = (data || []).filter(r => coincideFiltroKm(r.km, kmFiltro));
+  const filtrados = (data || []).filter(
+    r => coincideFiltroKm(r.km, kmFiltro) && coincideFiltroObservacion(r.observacion, obsFiltro)
+  );
   const hayMasRegistros = !hayFiltros && filtrados.length > limiteActualVisible;
   const visibles = hayMasRegistros ? filtrados.slice(0, limiteActualVisible) : filtrados;
 
@@ -1423,6 +1467,7 @@ async function generarPDFRangoFechas() {
     const subtramo = document.getElementById("filterSubtramo").value;
     const subtarea = document.getElementById("filterSubtarea").value;
     const kmFiltro = document.getElementById("filterKm").value;
+    const obsFiltro = document.getElementById("filterObservacion").value;
 
     let query = aplicarFiltroOrganizacion(
       supabaseClient.from("informes").select("*"),
@@ -1446,7 +1491,9 @@ async function generarPDFRangoFechas() {
       return;
     }
 
-    const registros = (rows || []).filter(r => coincideFiltroKm(r.km, kmFiltro));
+    const registros = (rows || []).filter(
+      r => coincideFiltroKm(r.km, kmFiltro) && coincideFiltroObservacion(r.observacion, obsFiltro)
+    );
 
     if (registros.length === 0) {
       alert(`No se encontraron informes entre ${fechaDesde} y ${fechaHasta} con los filtros aplicados.`);
@@ -1601,6 +1648,20 @@ document.getElementById("filterKm")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
     clearTimeout(timerKm);
+    cargar(true);
+  }
+});
+
+let timerObs = null;
+document.getElementById("filterObservacion")?.addEventListener("input", () => {
+  clearTimeout(timerObs);
+  timerObs = setTimeout(() => cargar(true), 300);
+});
+
+document.getElementById("filterObservacion")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    clearTimeout(timerObs);
     cargar(true);
   }
 });
