@@ -58,13 +58,13 @@
 
     /* Mapa del Visor */
     #mapaVisor {
-      height: 380px;
+      height: 360px;
       width: 100%;
       border-radius: 0 0 var(--card-radius) var(--card-radius);
       z-index: 1;
     }
 
-    /* Estilo de las minifotos en los pines del mapa */
+    /* Estilo de los pines ligeros en el mapa */
     .minipin-container {
       background: white;
       border-radius: 50%;
@@ -77,8 +77,8 @@
       transform: scale(1.15);
     }
     .minipin-img {
-      width: 40px;
-      height: 40px;
+      width: 38px;
+      height: 38px;
       border-radius: 50%;
       object-fit: cover;
     }
@@ -176,11 +176,17 @@
     </a>
   </div>
   
-  <!-- 🗺️ MAPA GENERAL CON MINIFOTOS -->
+  <!-- 🗺️ MAPA GENERAL -->
   <div class="card shadow-sm mb-4">
-    <div class="card-header bg-dark text-white py-3 px-4 d-flex align-items-center">
-      <i class="bi bi-map-fill me-2 fs-5 text-warning"></i>
-      <span class="fw-bold">Mapa de Avance de Actividades</span>
+    <div class="card-header bg-dark text-white py-3 px-4 d-flex justify-content-between align-items-center">
+      <div class="d-flex align-items-center">
+        <i class="bi bi-map-fill me-2 fs-5 text-warning"></i>
+        <span class="fw-bold">Mapa de Avance de Actividades</span>
+      </div>
+      <div class="form-check form-switch m-0">
+        <input class="form-check-input" type="checkbox" id="chkFotosMapa" checked>
+        <label class="form-check-label small text-white-50" for="chkFotosMapa">Minifotos</label>
+      </div>
     </div>
     <div class="card-body p-0">
       <div id="mapaVisor"></div>
@@ -306,7 +312,7 @@
               class="form-control"
               placeholder="Ej: 59.8 o 50-65"
             >
-            <button type="button" id="btnConsultarKm" class="btn btn-primary fw-semibold px-3" onclick="cargar()" title="Consultar por Km">
+            <button type="button" id="btnConsultarKm" class="btn btn-primary fw-semibold px-3" onclick="cargar(true)" title="Consultar por Km">
               <i class="bi bi-search"></i> Buscar Km
             </button>
           </div>
@@ -316,7 +322,13 @@
     </div>
   </div>
 
-  <div id="contenedor"></div>
+  <div id="contenedor">
+    <div class="text-center py-4 text-muted">
+      <div class="spinner-border spinner-border-sm text-primary me-2"></div>
+      Cargando registros...
+    </div>
+  </div>
+  <div id="paginacionVisor" class="text-center mt-3"></div>
 </div>
 
 <!-- Modal para elegir compartir fotos en WhatsApp CON o SIN estampa -->
@@ -353,8 +365,13 @@ const supabaseClient = supabase.createClient(
 );
 
 const CLAVE_TITULO_PDF = "vialReportTituloPDF";
+const LIMITE_INICIAL = 30;
 let informeIdPendienteWhatsApp = null;
 let modalWhatsAppInstancia = null;
+let contextoOrganizacionCache = null;
+let sesionCache = null;
+let ultimosRegistrosFiltrados = [];
+let limiteActualVisible = LIMITE_INICIAL;
 
 function obtenerModalWhatsApp() {
   const el = document.getElementById("modalCompartirWhatsApp");
@@ -443,11 +460,26 @@ function limpiarFiltrosVisor() {
   document.getElementById("filterSubtramo").value = "";
   document.getElementById("filterSubtarea").value = "";
   document.getElementById("filterKm").value = "";
-  cargar();
+  cargar(true);
 }
 
-// 🏢 OBTENER ORGANIZACIÓN Y USER_IDS DE COLEGAS DESDE "empresas"
-async function obtenerContextoOrganizacion(userId) {
+async function obtenerSesionSegura() {
+  if (sesionCache) return sesionCache;
+  const { data } = await supabaseClient.auth.getSession();
+  if (!data?.session) {
+    window.location.href = "login.html";
+    return null;
+  }
+  sesionCache = data.session;
+  return sesionCache;
+}
+
+// 🏢 OBTENER ORGANIZACIÓN Y USER_IDS DE COLEGAS DESDE "empresas" (CON CACHÉ)
+async function obtenerContextoOrganizacion(userId, forceRefresh = false) {
+  if (!forceRefresh && contextoOrganizacionCache) {
+    return contextoOrganizacionCache;
+  }
+
   const { data: empRows, error: empError } = await supabaseClient
     .from("empresas")
     .select("nombre, logo, user_id")
@@ -476,7 +508,8 @@ async function obtenerContextoOrganizacion(userId) {
     }
   }
 
-  return { miOrganizacion, idsColegas };
+  contextoOrganizacionCache = { miOrganizacion, idsColegas };
+  return contextoOrganizacionCache;
 }
 
 function aplicarFiltroOrganizacion(query, contexto) {
@@ -493,18 +526,14 @@ function aplicarFiltroOrganizacion(query, contexto) {
 }
 
 // 🗺️ INICIALIZAR MAPA DEL VISOR
-let mapaVisor = L.map('mapaVisor').setView([-27.4692, -58.8341], 8);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  attribution: '© OpenStreetMap contributors'
+const mapaVisor = L.map("mapaVisor", { preferCanvas: true }).setView([-27.4692, -58.8341], 8);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap contributors",
+  updateWhenIdle: true,
+  keepBuffer: 1
 }).addTo(mapaVisor);
 
-let capaMarcadores = L.layerGroup().addTo(mapaVisor);
-
-// PROTECCIÓN DE SESIÓN
-(async () => {
-  const { data } = await supabaseClient.auth.getSession();
-  if (!data.session) window.location.href = "login.html";
-})();
+const capaMarcadores = L.layerGroup().addTo(mapaVisor);
 
 const btnLogout = document.getElementById("btnLogout");
 if (btnLogout) {
@@ -517,12 +546,20 @@ if (btnLogout) {
   });
 }
 
-// 🚀 CARGAR DATOS COMPARTIDOS POR ORGANIZACIÓN (DEL MÁS RECIENTE AL MÁS ANTIGUO)
-async function cargar() {
-  const { data: sessionData } = await supabaseClient.auth.getSession();
-  if (!sessionData.session) { window.location.href = "login.html"; return; }
-  const user = sessionData.session.user;
-  const contexto = await obtenerContextoOrganizacion(user.id);
+document.getElementById("chkFotosMapa")?.addEventListener("change", () => {
+  actualizarMapaVisor(ultimosRegistrosFiltrados);
+});
+
+// 🚀 CARGAR DATOS COMPARTIDOS POR ORGANIZACIÓN
+async function cargar(resetearLimite = true) {
+  const session = await obtenerSesionSegura();
+  if (!session) return;
+
+  if (resetearLimite) {
+    limiteActualVisible = LIMITE_INICIAL;
+  }
+
+  const contexto = await obtenerContextoOrganizacion(session.user.id);
 
   const fecha = document.getElementById("filterFecha").value;
   const empresa = document.getElementById("filterEmpresa").value;
@@ -531,8 +568,12 @@ async function cargar() {
   const subtarea = document.getElementById("filterSubtarea").value;
   const kmFiltro = document.getElementById("filterKm").value;
 
+  const hayFiltros = Boolean(fecha || empresa || ruta || subtramo || subtarea || (kmFiltro && kmFiltro.trim()));
+
   let query = aplicarFiltroOrganizacion(
-    supabaseClient.from("informes").select("*"),
+    supabaseClient
+      .from("informes")
+      .select("id, fecha, empresa, ruta, subtramo, tarea, km, sentido, observacion, imagenes, latitud, longitud"),
     contexto
   );
 
@@ -542,64 +583,92 @@ async function cargar() {
   if (subtramo) query = query.eq("subtramo", subtramo);
   if (subtarea) query = query.eq("tarea", subtarea);
 
-  const { data, error } = await query
+  query = query
     .order("fecha", { ascending: false })
     .order("id", { ascending: false });
 
-  if (error) { 
+  if (!hayFiltros && !kmFiltro) {
+    query = query.limit(limiteActualVisible + 1);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
     console.error("Error al cargar de Supabase:", error);
     document.getElementById("contenedor").innerHTML = `<div class="alert alert-danger text-center">Error al cargar los registros: ${error.message}</div>`;
-    return; 
+    return;
   }
 
   const filtrados = (data || []).filter(r => coincideFiltroKm(r.km, kmFiltro));
+  const hayMasRegistros = !hayFiltros && filtrados.length > limiteActualVisible;
+  const visibles = hayMasRegistros ? filtrados.slice(0, limiteActualVisible) : filtrados;
 
-  renderInformes(filtrados);
-  actualizarMapaVisor(filtrados);
+  ultimosRegistrosFiltrados = visibles;
+  renderInformes(visibles, hayMasRegistros);
+  actualizarMapaVisor(visibles);
 }
 
-// 🗺️ ACTUALIZAR PINES
+async function cargarMasRegistros() {
+  limiteActualVisible += LIMITE_INICIAL;
+  await cargar(false);
+}
+
+// 🗺️ ACTUALIZAR PINES DEL MAPA
 function actualizarMapaVisor(data) {
   capaMarcadores.clearLayers();
-  let bounds = [];
+  const bounds = [];
+  const mostrarMinifotos = document.getElementById("chkFotosMapa")?.checked ?? true;
 
   if (!data || data.length === 0) return;
 
   data.forEach(r => {
-    if (r.latitud !== null && r.latitud !== undefined && r.longitud !== null && r.longitud !== undefined && r.imagenes && r.imagenes.length > 0) {
-      let miniaturaUrl = r.imagenes[0];
+    if (r.latitud != null && r.longitud != null && !Number.isNaN(Number(r.latitud)) && !Number.isNaN(Number(r.longitud))) {
+      const lat = Number(r.latitud);
+      const lon = Number(r.longitud);
+      const miniaturaUrl = Array.isArray(r.imagenes) && r.imagenes.length > 0 ? r.imagenes[0] : null;
 
-      let iconoMini = L.divIcon({
-        className: '',
-        html: `<div class="minipin-container"><img src="${miniaturaUrl}" class="minipin-img"></div>`,
-        iconSize: [44, 44],
-        iconAnchor: [22, 22]
-      });
+      let marker;
+      if (mostrarMinifotos && miniaturaUrl) {
+        const iconoMini = L.divIcon({
+          className: "",
+          html: `<div class="minipin-container"><img src="${miniaturaUrl}" class="minipin-img" loading="lazy"></div>`,
+          iconSize: [42, 42],
+          iconAnchor: [21, 21]
+        });
+        marker = L.marker([lat, lon], { icon: iconoMini });
+      } else {
+        marker = L.circleMarker([lat, lon], {
+          radius: 7,
+          fillColor: "#0d6efd",
+          color: "#ffffff",
+          weight: 2,
+          fillOpacity: 0.9
+        });
+      }
 
-      let marker = L.marker([r.latitud, r.longitud], { icon: iconoMini });
+      const imgPopup = miniaturaUrl
+        ? `<img src="${miniaturaUrl}" loading="lazy" style="width: 150px; height: 100px; object-fit: cover; border-radius: 6px; margin-top: 4px; border: 1px solid #ddd;">`
+        : "";
 
-      let contenidoPopup = `
+      const contenidoPopup = `
         <div style="text-align: center; max-width: 180px; font-family: sans-serif;">
-          <b style="color: #0d6efd;">${r.ruta || ''} - Km ${r.km || ''}</b><br>
-          <small style="color: #666;">${r.tarea || ''}</small><br>
-          <span class="badge bg-secondary mb-1" style="font-size: 10px;">${r.fecha || ''}</span><br>
-          <img src="${miniaturaUrl}" style="width: 150px; height: 100px; object-fit: cover; border-radius: 6px; margin-top: 4px; border: 1px solid #ddd;">
+          <b style="color: #0d6efd;">${r.ruta || ""} - Km ${r.km || ""}</b><br>
+          <small style="color: #666;">${r.tarea || ""}</small><br>
+          <span class="badge bg-secondary mb-1" style="font-size: 10px;">${r.fecha || ""}</span><br>
+          ${imgPopup}
         </div>
       `;
 
       marker.bindPopup(contenidoPopup);
       capaMarcadores.addLayer(marker);
-      bounds.push([r.latitud, r.longitud]);
+      bounds.push([lat, lon]);
     }
   });
 
   if (bounds.length > 0) {
-    mapaVisor.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+    mapaVisor.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
   }
-
-  setTimeout(() => {
-    if (mapaVisor) mapaVisor.invalidateSize();
-  }, 300);
+  mapaVisor.invalidateSize();
 }
 
 function actualizarBarraFlotante() {
@@ -624,87 +693,103 @@ document.addEventListener("change", (e) => {
 });
 
 // 🔧 RENDER INFORMES
-function renderInformes(data) {
+function renderInformes(data, hayMasRegistros = false) {
   const contenedor = document.getElementById("contenedor");
-  contenedor.innerHTML = "";
+  const paginacion = document.getElementById("paginacionVisor");
 
   if (!data || data.length === 0) {
     contenedor.innerHTML = `<div class="alert alert-light border text-center text-muted py-4 shadow-sm rounded-4">No se encontraron registros con los filtros seleccionados.</div>`;
+    if (paginacion) paginacion.innerHTML = "";
     actualizarBarraFlotante();
     return;
   }
 
+  const fragment = document.createDocumentFragment();
+
   data.forEach(r => {
     let imagenesHTML = "";
-    if(r.imagenes && r.imagenes.length > 0) {
+    if (r.imagenes && r.imagenes.length > 0) {
       r.imagenes.forEach(img => {
-        imagenesHTML += `<div class="col-6 col-md-3 mb-2"><img src="${img}" class="img-fluid rounded border img-registro-${r.id}" crossorigin="anonymous"></div>`;
+        imagenesHTML += `<div class="col-6 col-md-3 mb-2"><img src="${img}" loading="lazy" class="img-fluid rounded border img-registro-${r.id}" crossorigin="anonymous"></div>`;
       });
     }
 
-    let coordsBadge = (r.latitud && r.longitud) ? `<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 ms-2"><i class="bi bi-geo-alt-fill"></i> Con GPS</span>` : `<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-2 py-1 ms-2">Sin GPS</span>`;
+    const coordsBadge = (r.latitud && r.longitud)
+      ? `<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 ms-2"><i class="bi bi-geo-alt-fill"></i> Con GPS</span>`
+      : `<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-2 py-1 ms-2">Sin GPS</span>`;
 
-    contenedor.innerHTML += `
-      <div class="card shadow-sm mb-4" id="card_${r.id}">
-        <div class="card-body p-4">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <div class="form-check m-0">
-              <input type="checkbox" class="form-check-input seleccionar" value="${r.id}" id="chk_${r.id}">
-              <label class="form-check-label small fw-semibold text-secondary" for="chk_${r.id}">Seleccionar</label>
-            </div>
-            <div>
-              <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold">${r.fecha}</span>
-              ${coordsBadge}
-            </div>
+    const card = document.createElement("div");
+    card.className = "card shadow-sm mb-4";
+    card.id = `card_${r.id}`;
+    card.innerHTML = `
+      <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="form-check m-0">
+            <input type="checkbox" class="form-check-input seleccionar" value="${r.id}" id="chk_${r.id}">
+            <label class="form-check-label small fw-semibold text-secondary" for="chk_${r.id}">Seleccionar</label>
+          </div>
+          <div>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold">${r.fecha}</span>
+            ${coordsBadge}
+          </div>
+        </div>
+
+        <h5 class="text-dark fw-bold fs-5 mb-3">${r.empresa || "EMPRESA"}</h5>
+
+        <div class="row g-2 small text-secondary mb-3">
+          <div class="col-md-4"><b>Ruta:</b> <span class="text-dark">${r.ruta}</span></div>
+          <div class="col-md-4"><b>Subtramo:</b> <span class="text-dark">${r.subtramo || "-"}</span></div>
+          <div class="col-md-4"><b>Km:</b> <span class="text-dark">${r.km || "-"}</span></div>
+          <div class="col-md-6"><b>Tarea:</b> <span class="text-dark">${r.tarea}</span></div>
+          <div class="col-md-6"><b>Sentido:</b> <span class="text-dark">${r.sentido || "-"}</span></div>
+        </div>
+
+        <div class="p-3 bg-light rounded-3 mb-3 border border-opacity-50">
+          <small class="text-muted fw-semibold d-block mb-1">Observación:</small>
+          <span class="text-dark">${r.observacion || "Sin observaciones"}</span>
+        </div>
+
+        <div class="row mb-3">${imagenesHTML}</div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
+          <div class="form-check m-0">
+            <input type="checkbox" class="form-check-input" id="obs_${r.id}" checked>
+            <label class="form-check-label small text-muted" for="obs_${r.id}">Incluir observación en PDF / estampa</label>
           </div>
 
-          <h5 class="text-dark fw-bold fs-5 mb-3">${r.empresa || 'EMPRESA'}</h5>
-
-          <div class="row g-2 small text-secondary mb-3">
-            <div class="col-md-4"><b>Ruta:</b> <span class="text-dark">${r.ruta}</span></div>
-            <div class="col-md-4"><b>Subtramo:</b> <span class="text-dark">${r.subtramo || '-'}</span></div>
-            <div class="col-md-4"><b>Km:</b> <span class="text-dark">${r.km || '-'}</span></div>
-            <div class="col-md-6"><b>Tarea:</b> <span class="text-dark">${r.tarea}</span></div>
-            <div class="col-md-6"><b>Sentido:</b> <span class="text-dark">${r.sentido || '-'}</span></div>
-          </div>
-
-          <div class="p-3 bg-light rounded-3 mb-3 border border-opacity-50">
-            <small class="text-muted fw-semibold d-block mb-1">Observación:</small>
-            <span class="text-dark">${r.observacion || 'Sin observaciones'}</span>
-          </div>
-
-          <div class="row mb-3">${imagenesHTML}</div>
-
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 border-top">
-            <div class="form-check m-0">
-              <input type="checkbox" class="form-check-input" id="obs_${r.id}" checked>
-              <label class="form-check-label small text-muted" for="obs_${r.id}">Incluir observación en PDF / estampa</label>
-            </div>
-
-            <!-- Botones de acción principales -->
-            <div class="d-flex flex-wrap gap-2">
-              <button class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="generarPDF(${r.id})">
-                <i class="bi bi-file-earmark-pdf"></i> PDF
-              </button>
-              <button class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="abrirModalWhatsApp(${r.id})">
-                <i class="bi bi-whatsapp"></i> WhatsApp
-              </button>
-              <button class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-semibold text-dark shadow-sm" onclick="editarInforme(${r.id})">
-                <i class="bi bi-pencil"></i> Editar
-              </button>
-            </div>
-          </div>
-
-          <!-- Botón Eliminar perfectamente centrado -->
-          <div class="text-center mt-3 pt-2 border-top border-opacity-25">
-            <button class="btn btn-danger btn-sm rounded-pill px-4 fw-semibold shadow-sm" onclick="eliminarInforme(${r.id})" title="Eliminar registro">
-              <i class="bi bi-trash-fill"></i> Eliminar informe
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="generarPDF(${r.id})">
+              <i class="bi bi-file-earmark-pdf"></i> PDF
+            </button>
+            <button class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold shadow-sm" onclick="abrirModalWhatsApp(${r.id})">
+              <i class="bi bi-whatsapp"></i> WhatsApp
+            </button>
+            <button class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-semibold text-dark shadow-sm" onclick="editarInforme(${r.id})">
+              <i class="bi bi-pencil"></i> Editar
             </button>
           </div>
-
         </div>
-      </div>`;
+
+        <div class="text-center mt-3 pt-2 border-top border-opacity-25">
+          <button class="btn btn-danger btn-sm rounded-pill px-4 fw-semibold shadow-sm" onclick="eliminarInforme(${r.id})" title="Eliminar registro">
+            <i class="bi bi-trash-fill"></i> Eliminar informe
+          </button>
+        </div>
+      </div>
+    `;
+    fragment.appendChild(card);
   });
+
+  contenedor.innerHTML = "";
+  contenedor.appendChild(fragment);
+
+  if (paginacion) {
+    paginacion.innerHTML = hayMasRegistros
+      ? `<button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-4 fw-semibold" onclick="cargarMasRegistros()">
+           <i class="bi bi-arrow-down-circle"></i> Cargar más registros
+         </button>`
+      : "";
+  }
 
   actualizarBarraFlotante();
 }
@@ -733,7 +818,7 @@ async function obtenerArchivoFotoSinEstampa(imagenSrc, nombreArchivo) {
   return new File([blobOriginal], nombreArchivo, { type: tipoMime });
 }
 
-// 🖼️ ESTAMPADO DE DATOS EN LA FOTO (CANVAS - ARRIBA A LA IZQUIERDA, LETRA COMPACTA Y POCO ALTO)
+// 🖼️ ESTAMPADO DE DATOS EN LA FOTO
 async function procesarFotoConMarcaDeAgua(imagenSrc, datos) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -741,10 +826,10 @@ async function procesarFotoConMarcaDeAgua(imagenSrc, datos) {
     img.src = imagenSrc;
 
     img.onload = () => {
-      const canvas = document.createElement('canvas');
+      const canvas = document.createElement("canvas");
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext("2d");
 
       ctx.drawImage(img, 0, 0);
 
@@ -816,17 +901,17 @@ async function procesarFotoConMarcaDeAgua(imagenSrc, datos) {
       const radius = Math.max(5, Math.round(fontSize * 0.4));
 
       ctx.save();
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+      ctx.fillStyle = "rgba(15, 23, 42, 0.62)";
       ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
+      if (typeof ctx.roundRect === "function") {
         ctx.roundRect(boxX, boxY, boxWidth, boxHeight, radius);
       } else {
         ctx.rect(boxX, boxY, boxWidth, boxHeight);
       }
       ctx.fill();
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textBaseline = 'top';
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textBaseline = "top";
       let currentY = boxY + paddingY;
 
       lineasEnvueltas.forEach((linea) => {
@@ -837,7 +922,7 @@ async function procesarFotoConMarcaDeAgua(imagenSrc, datos) {
 
       canvas.toBlob((blob) => {
         resolve(blob);
-      }, 'image/jpeg', 0.92);
+      }, "image/jpeg", 0.92);
     };
 
     img.onerror = (err) => reject(err);
@@ -879,14 +964,14 @@ async function compartirWhatsApp(id, conEstampa = true) {
 
   const obsCheckbox = document.getElementById(`obs_${id}`);
   const incluirObs = obsCheckbox ? obsCheckbox.checked : true;
-  const observacionTexto = incluirObs ? r.observacion : '';
+  const observacionTexto = incluirObs ? r.observacion : "";
 
   const datosReporte = {
-    empresa: r.empresa || '-',
-    tarea: r.tarea || '-',
-    ruta: r.ruta || '-',
-    km: r.km || '-',
-    sentido: r.sentido || '-',
+    empresa: r.empresa || "-",
+    tarea: r.tarea || "-",
+    ruta: r.ruta || "-",
+    km: r.km || "-",
+    sentido: r.sentido || "-",
     incluirObs: incluirObs,
     observacion: observacionTexto
   };
@@ -901,7 +986,7 @@ async function compartirWhatsApp(id, conEstampa = true) {
 
       if (conEstampa) {
         const blobFoto = await procesarFotoConMarcaDeAgua(fotoSrc, datosReporte);
-        archivosParaCompartir.push(new File([blobFoto], nombreBase, { type: 'image/jpeg' }));
+        archivosParaCompartir.push(new File([blobFoto], nombreBase, { type: "image/jpeg" }));
       } else {
         const archivoOriginal = await obtenerArchivoFotoSinEstampa(fotoSrc, nombreBase);
         archivosParaCompartir.push(archivoOriginal);
@@ -915,7 +1000,7 @@ async function compartirWhatsApp(id, conEstampa = true) {
 
     archivosParaCompartir.forEach((file, index) => {
       const url = URL.createObjectURL(file);
-      const a = document.createElement('a');
+      const a = document.createElement("a");
       a.href = url;
       a.download = file.name;
       setTimeout(() => {
@@ -935,10 +1020,9 @@ async function compartirWhatsApp(id, conEstampa = true) {
 
 // 🔧 OBTENER LOGO DE LA ORGANIZACIÓN
 async function obtenerLogo() {
-  const { data: sessionData } = await supabaseClient.auth.getSession();
-  if (!sessionData.session) return null;
-  const user = sessionData.session.user;
-  const { miOrganizacion } = await obtenerContextoOrganizacion(user.id);
+  const session = await obtenerSesionSegura();
+  if (!session) return null;
+  const { miOrganizacion } = await obtenerContextoOrganizacion(session.user.id);
 
   if (miOrganizacion) {
     const { data: porOrg } = await supabaseClient
@@ -956,7 +1040,7 @@ async function obtenerLogo() {
   const { data } = await supabaseClient
     .from("empresas")
     .select("logo")
-    .eq("user_id", user.id)
+    .eq("user_id", session.user.id)
     .limit(1);
 
   return data && data.length > 0 ? (data[0].logo || null) : null;
@@ -976,7 +1060,7 @@ function agregarNumeracionPaginas(doc) {
   doc.setTextColor(0, 0, 0);
 }
 
-// 📄 DIBUJAR INFORME (PDF AGRUPADO POR TAREA)
+// 📄 DIBUJAR INFORME
 async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tituloPersonalizado = null) {
   const pageWidth = 210;
   const marginX = 10;
@@ -994,7 +1078,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   let y = 10;
 
   doc.setFillColor(235, 238, 242);
-  doc.rect(marginX, y, contentWidth, 24, 'FD');
+  doc.rect(marginX, y, contentWidth, 24, "FD");
 
   if (logoBase64) {
     try {
@@ -1007,7 +1091,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
       w *= scale;
       h *= scale;
       const posY = y + (24 - h) / 2;
-      doc.addImage(logoBase64, 'PNG', marginX + 3, posY, w, h);
+      doc.addImage(logoBase64, "PNG", marginX + 3, posY, w, h);
     } catch (e) {
       console.warn("No se pudo dibujar el logo en el PDF:", e);
     }
@@ -1052,7 +1136,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   doc.rect(marginX, y, contentWidth, datosBoxHeight);
 
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.5, 'FD');
+  doc.rect(marginX, y, contentWidth, 7.5, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
@@ -1103,7 +1187,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
 
   doc.setDrawColor(175);
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.5, 'FD');
+  doc.rect(marginX, y, contentWidth, 7.5, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
@@ -1160,7 +1244,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
       let imgHeight = imgProps.height;
 
       doc.setFillColor(245, 247, 250);
-      doc.rect(x, y, boxWidth, boxHeight, 'F');
+      doc.rect(x, y, boxWidth, boxHeight, "F");
 
       doc.setDrawColor(185);
       doc.rect(x, y, boxWidth, boxHeight);
@@ -1175,11 +1259,11 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
       const offsetX = x + (boxWidth - imgWidth) / 2;
       const offsetY = y + (boxHeight - imgHeight) / 2;
 
-      doc.addImage(imgData, 'JPEG', offsetX, offsetY, imgWidth, imgHeight);
+      doc.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight);
     } catch (err) {
       console.warn("Error cargando imagen para PDF:", imgUrl, err);
       doc.setFillColor(250, 240, 240);
-      doc.rect(x, y, boxWidth, boxHeight, 'F');
+      doc.rect(x, y, boxWidth, boxHeight, "F");
       doc.setDrawColor(200);
       doc.rect(x, y, boxWidth, boxHeight);
       doc.setFontSize(8.5);
@@ -1265,13 +1349,9 @@ async function generarPDFRangoFechas() {
     return;
   }
 
-  const { data: sessionData } = await supabaseClient.auth.getSession();
-  if (!sessionData.session) {
-    window.location.href = "login.html";
-    return;
-  }
-  const user = sessionData.session.user;
-  const contexto = await obtenerContextoOrganizacion(user.id);
+  const session = await obtenerSesionSegura();
+  if (!session) return;
+  const contexto = await obtenerContextoOrganizacion(session.user.id);
 
   const btn = document.getElementById("btnGenerarRango");
   const textoOriginal = btn.innerHTML;
@@ -1382,14 +1462,13 @@ async function eliminarInforme(id) {
   }
 
   alert("Informe eliminado correctamente 🗑️");
-  cargar();
+  cargar(false);
 }
 
-async function cargarFiltrosSubtareas() {
-  const { data: sessionData } = await supabaseClient.auth.getSession();
-  if (!sessionData.session) return;
-  const user = sessionData.session.user;
-  const contexto = await obtenerContextoOrganizacion(user.id);
+async function cargarFiltrosSubtareas(contextoActual = null) {
+  const session = await obtenerSesionSegura();
+  if (!session) return;
+  const contexto = contextoActual || await obtenerContextoOrganizacion(session.user.id);
 
   const query = aplicarFiltroOrganizacion(
     supabaseClient.from("informes").select("tarea"),
@@ -1399,6 +1478,7 @@ async function cargarFiltrosSubtareas() {
   const { data, error } = await query;
 
   const filterSubtarea = document.getElementById("filterSubtarea");
+  const valorPrevio = filterSubtarea.value;
   filterSubtarea.innerHTML = '<option value="">Todos</option>';
 
   if (error || !data) return;
@@ -1411,25 +1491,41 @@ async function cargarFiltrosSubtareas() {
     option.textContent = sub;
     filterSubtarea.appendChild(option);
   });
+
+  if (valorPrevio && unicas.includes(valorPrevio)) {
+    filterSubtarea.value = valorPrevio;
+  }
 }
 
-document.querySelectorAll("#filterFecha, #filterEmpresa, #filterRuta, #filterSubtramo, #filterSubtarea, #filterKm")
+document.querySelectorAll("#filterFecha, #filterEmpresa, #filterRuta, #filterSubtramo, #filterSubtarea")
   .forEach(el => {
-    el.addEventListener("change", cargar);
-    el.addEventListener("input", cargar);
+    el.addEventListener("change", () => cargar(true));
   });
+
+let timerKm = null;
+document.getElementById("filterKm")?.addEventListener("input", () => {
+  clearTimeout(timerKm);
+  timerKm = setTimeout(() => cargar(true), 300);
+});
 
 document.getElementById("filterKm")?.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
-    cargar();
+    clearTimeout(timerKm);
+    cargar(true);
   }
 });
 
 async function inicializar() {
   inicializarTituloInformePDF();
-  await cargarFiltrosSubtareas();
-  await cargar();
+  const session = await obtenerSesionSegura();
+  if (!session) return;
+
+  const contexto = await obtenerContextoOrganizacion(session.user.id);
+  await Promise.all([
+    cargarFiltrosSubtareas(contexto),
+    cargar(true)
+  ]);
 }
 
 inicializar();
