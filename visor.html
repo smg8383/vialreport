@@ -91,6 +91,8 @@
       border-radius: 8px !important;
       border: 1px solid #e2e8f0 !important;
       transition: transform 0.2s;
+      cursor: zoom-in;
+      touch-action: manipulation;
     }
     .img-fluid.rounded.border:hover {
       transform: scale(1.03);
@@ -356,6 +358,21 @@
   </div>
 </div>
 
+<!-- Modal para ampliar foto con doble click -->
+<div class="modal fade" id="modalAmpliarFoto" tabindex="-1" aria-labelledby="tituloFotoAmpliada" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content bg-dark text-white border-0 rounded-4 overflow-hidden shadow-lg">
+      <div class="modal-header border-secondary border-opacity-25 py-2 px-3">
+        <div class="small fw-semibold text-light" id="tituloFotoAmpliada">Vista previa</div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body p-2 d-flex justify-content-center align-items-center bg-black">
+        <img id="imgAmpliadaModal" src="" alt="Foto ampliada" class="img-fluid rounded" style="max-height: 78vh; object-fit: contain;">
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
 <script>
@@ -365,9 +382,11 @@ const supabaseClient = supabase.createClient(
 );
 
 const CLAVE_TITULO_PDF = "vialReportTituloPDF";
+const CLAVE_FOTOS_MAPA = "vialReportFotosMapa";
 const LIMITE_INICIAL = 30;
 let informeIdPendienteWhatsApp = null;
 let modalWhatsAppInstancia = null;
+let modalFotoInstancia = null;
 let contextoOrganizacionCache = null;
 let sesionCache = null;
 let ultimosRegistrosFiltrados = [];
@@ -381,6 +400,35 @@ function obtenerModalWhatsApp() {
   }
   return modalWhatsAppInstancia;
 }
+
+function obtenerModalFoto() {
+  const el = document.getElementById("modalAmpliarFoto");
+  if (!el || !window.bootstrap?.Modal) return null;
+  if (!modalFotoInstancia) {
+    modalFotoInstancia = new window.bootstrap.Modal(el);
+  }
+  return modalFotoInstancia;
+}
+
+document.getElementById("contenedor")?.addEventListener("dblclick", (e) => {
+  const img = e.target.closest("img");
+  if (!img || !img.src) return;
+
+  const modal = obtenerModalFoto();
+  const imgModal = document.getElementById("imgAmpliadaModal");
+  const tituloModal = document.getElementById("tituloFotoAmpliada");
+  if (!modal || !imgModal) return;
+
+  imgModal.src = img.src;
+
+  if (tituloModal) {
+    const card = img.closest(".card");
+    const empresaTexto = card?.querySelector("h5")?.textContent?.trim() || "";
+    tituloModal.textContent = empresaTexto ? `Foto — ${empresaTexto}` : "Foto ampliada";
+  }
+
+  modal.show();
+});
 
 function obtenerTituloInformePDF() {
   const inputTitulo = document.getElementById("tituloInformePDF");
@@ -404,6 +452,21 @@ function inicializarTituloInformePDF() {
     } else {
       localStorage.removeItem(CLAVE_TITULO_PDF);
     }
+  });
+}
+
+function inicializarPreferenciaFotosMapa() {
+  const chk = document.getElementById("chkFotosMapa");
+  if (!chk) return;
+
+  const guardada = localStorage.getItem(CLAVE_FOTOS_MAPA);
+  if (guardada !== null) {
+    chk.checked = guardada === "true";
+  }
+
+  chk.addEventListener("change", () => {
+    localStorage.setItem(CLAVE_FOTOS_MAPA, String(chk.checked));
+    actualizarMapaVisor(ultimosRegistrosFiltrados);
   });
 }
 
@@ -545,10 +608,6 @@ if (btnLogout) {
     window.location.href = "login.html";
   });
 }
-
-document.getElementById("chkFotosMapa")?.addEventListener("change", () => {
-  actualizarMapaVisor(ultimosRegistrosFiltrados);
-});
 
 // 🚀 CARGAR DATOS COMPARTIDOS POR ORGANIZACIÓN
 async function cargar(resetearLimite = true) {
@@ -1548,6 +1607,7 @@ document.getElementById("filterKm")?.addEventListener("keydown", (e) => {
 
 async function inicializar() {
   inicializarTituloInformePDF();
+  inicializarPreferenciaFotosMapa();
   const session = await obtenerSesionSegura();
   if (!session) return;
 
