@@ -64,7 +64,7 @@
       z-index: 1;
     }
 
-    /* Estilo de los pines ligeros en el mapa */
+    /* Estilo de las minifotos en los pines del mapa */
     .minipin-container {
       background: white;
       border-radius: 50%;
@@ -175,7 +175,7 @@
       <i class="bi bi-arrow-left"></i> Regresar
     </a>
   </div>
-  
+
   <!-- 🗺️ MAPA GENERAL -->
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-dark text-white py-3 px-4 d-flex justify-content-between align-items-center">
@@ -1300,7 +1300,7 @@ async function generarPDF(id) {
   const doc = new jsPDF();
   const logoUrl = await obtenerLogo();
   const logoBase64 = logoUrl ? await getBase64ImageFromURL(logoUrl) : null;
-  
+
   await dibujarInforme(doc, r, logoBase64, mostrarObs, tituloPDF);
   agregarNumeracionPaginas(doc);
   doc.save(`informe_${r.fecha}.pdf`);
@@ -1310,7 +1310,7 @@ async function generarPDF(id) {
 async function generarPDFMultiple() {
   const checkboxes = document.querySelectorAll(".seleccionar:checked");
   if (checkboxes.length === 0) { alert("Seleccioná al menos un registro"); return; }
-  
+
   const mostrarObsGlobal = document.getElementById("chkGlobalObservacion").checked;
   const tituloPDF = obtenerTituloInformePDF();
 
@@ -1320,13 +1320,13 @@ async function generarPDFMultiple() {
 
   const logoUrl = await obtenerLogo();
   const logoBase64 = logoUrl ? await getBase64ImageFromURL(logoUrl) : null;
-  
+
   for (const chk of checkboxes) {
     const id = chk.value;
     const { data: r } = await supabaseClient.from("informes").select("*").eq("id", id).single();
     if (!r) continue;
     if (!first) doc.addPage();
-    
+
     await dibujarInforme(doc, r, logoBase64, mostrarObsGlobal, tituloPDF);
     first = false;
   }
@@ -1450,19 +1450,49 @@ async function editarInforme(id) {
 async function eliminarInforme(id) {
   if (!confirm("¿Estás seguro de que querés eliminar este informe?")) return;
 
-  const { error } = await supabaseClient
-    .from("informes")
-    .delete()
-    .eq("id", id);
+  const cardEl = document.getElementById(`card_${id}`);
+  const btnEl = cardEl?.querySelector(`button[onclick="eliminarInforme(${id})"]`);
+  const textoOriginal = btnEl ? btnEl.innerHTML : "";
 
-  if (error) {
-    console.error("Error al eliminar:", error);
-    alert("No se pudo eliminar el registro: " + error.message);
-    return;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Eliminando...`;
   }
 
-  alert("Informe eliminado correctamente 🗑️");
-  cargar(false);
+  try {
+    const { error } = await supabaseClient
+      .from("informes")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      console.error("Error al eliminar:", error);
+      alert("No se pudo eliminar el registro: " + error.message);
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.innerHTML = textoOriginal;
+      }
+      return;
+    }
+
+    ultimosRegistrosFiltrados = ultimosRegistrosFiltrados.filter(r => String(r.id) !== String(id));
+    if (cardEl) cardEl.remove();
+    actualizarMapaVisor(ultimosRegistrosFiltrados);
+    actualizarBarraFlotante();
+
+    if (ultimosRegistrosFiltrados.length === 0) {
+      document.getElementById("contenedor").innerHTML = `<div class="alert alert-light border text-center text-muted py-4 shadow-sm rounded-4">No se encontraron registros con los filtros seleccionados.</div>`;
+    }
+
+    alert("Informe eliminado correctamente 🗑️");
+  } catch (err) {
+    console.error("Error inesperado al eliminar:", err);
+    alert("Ocurrió un error al intentar eliminar el informe.");
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = textoOriginal;
+    }
+  }
 }
 
 async function cargarFiltrosSubtareas(contextoActual = null) {
@@ -1482,9 +1512,9 @@ async function cargarFiltrosSubtareas(contextoActual = null) {
   filterSubtarea.innerHTML = '<option value="">Todos</option>';
 
   if (error || !data) return;
-  
+
   const unicas = [...new Set(data.map(item => item.tarea).filter(Boolean))].sort();
-  
+
   unicas.forEach(sub => {
     const option = document.createElement("option");
     option.value = sub;
