@@ -250,37 +250,98 @@ if (btnGuardarNuevaTarea) {
   });
 }
 
-// 🔹 FORM PREVIEW DE IMAGENES
+// 🔹 ESTADO DE EDICIÓN E IMÁGENES EXISTENTES + FOTOS NUEVAS ORDENABLES
+let editandoId = localStorage.getItem("editandoInforme");
+let imagenesExistentes = [];
+let fotosNuevasPendientes = [];
+
+function sincronizarInputFotosDesdePendientes() {
+  const inputFotos = document.querySelector(`[name^="photos_"]`);
+  if (!inputFotos) return;
+
+  try {
+    const dt = new DataTransfer();
+    fotosNuevasPendientes.forEach((file) => dt.items.add(file));
+    inputFotos.files = dt.files;
+  } catch (_) {}
+}
+
+function renderPreviewFotosNuevas() {
+  const inputFotos = document.querySelector(`[name^="photos_"]`);
+  const preview = inputFotos?.closest(".grupo")?.querySelector(".preview");
+  if (!preview) return;
+
+  preview.innerHTML = "";
+
+  fotosNuevasPendientes.forEach((file, index) => {
+    const urlTemporal = URL.createObjectURL(file);
+    const col = document.createElement("div");
+    col.className = "col-6 col-md-3 mb-2 text-center";
+
+    col.innerHTML = `
+      <div class="border rounded p-1 bg-white shadow-sm">
+        <div class="small text-primary fw-semibold mb-1">Nueva #${index + 1}</div>
+        <img src="${urlTemporal}" class="img-fluid rounded border mb-2" style="height: 100px; width: 100%; object-fit: cover;">
+        <div class="d-flex justify-content-center gap-1 flex-wrap">
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                  onclick="moverFotoNueva(${index}, -1)" ${index === 0 ? "disabled" : ""} title="Subir">
+            <i class="bi bi-arrow-up"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                  onclick="moverFotoNueva(${index}, 1)" ${index === fotosNuevasPendientes.length - 1 ? "disabled" : ""} title="Bajar">
+            <i class="bi bi-arrow-down"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-danger py-0 px-2"
+                  onclick="quitarFotoNueva(${index})" title="Quitar">
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
+      </div>
+    `;
+
+    preview.appendChild(col);
+  });
+}
+
+window.moverFotoNueva = function(index, direccion) {
+  const nuevoIndex = index + direccion;
+  if (nuevoIndex < 0 || nuevoIndex >= fotosNuevasPendientes.length) return;
+
+  const temp = fotosNuevasPendientes[index];
+  fotosNuevasPendientes[index] = fotosNuevasPendientes[nuevoIndex];
+  fotosNuevasPendientes[nuevoIndex] = temp;
+
+  sincizarInputFotosDesdePendientes();
+  renderPreviewFotosNuevas();
+};
+
+window.quitarFotoNueva = function(index) {
+  fotosNuevasPendientes.splice(index, 1);
+  sincizarInputFotosDesdePendientes();
+  renderPreviewFotosNuevas();
+};
+
+// 🔹 FORM PREVIEW DE IMÁGENES
 document.addEventListener("change", (e) => {
   if (e.target.classList.contains("fotos")) {
     const input = e.target;
-    const files = Array.from(input.files || []);
+    const seleccionadas = Array.from(input.files || []);
+    const cupoMaximo = Math.max(0, 4 - imagenesExistentes.length);
 
-    if (files.length > 4) {
-      alert("Máximo 4 imágenes");
-      input.value = "";
+    if (seleccionadas.length > cupoMaximo) {
+      alert(
+        imagenesExistentes.length > 0
+          ? `Solo podés agregar hasta ${cupoMaximo} foto(s) más (máximo 4 en total por informe).`
+          : "Máximo 4 imágenes"
+      );
+      sincizarInputFotosDesdePendientes();
       return;
     }
 
-    const preview = input.closest(".grupo")?.querySelector(".preview");
-    if (!preview) return;
-    preview.innerHTML = "";
-
-    files.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        preview.innerHTML += `<div class="col-md-3 mb-2">
-          <img src="${ev.target.result}" class="img-fluid rounded border">
-        </div>`;
-      };
-      reader.readAsDataURL(file);
-    });
+    fotosNuevasPendientes = seleccionadas;
+    renderPreviewFotosNuevas();
   }
 });
-
-// 🔹 ESTADO DE EDICIÓN E IMÁGENES EXISTENTES
-let editandoId = localStorage.getItem("editandoInforme");
-let imagenesExistentes = [];
 
 function renderImagenesActuales() {
   const cont = document.getElementById("imagenesActuales");
@@ -288,17 +349,46 @@ function renderImagenesActuales() {
   cont.innerHTML = "";
 
   imagenesExistentes.forEach((img, index) => {
-    cont.innerHTML += `<div class="col-md-3 mb-2 text-center">
-      <img src="${img}" class="img-fluid rounded border mb-1">
-      <br>
-      <button type="button"
-              class="btn btn-sm btn-danger"
-              onclick="eliminarImagen(${index})">
-        Eliminar
-      </button>
+    cont.innerHTML += `<div class="col-6 col-md-3 mb-2 text-center">
+      <div class="border rounded p-1 bg-white shadow-sm">
+        <div class="small text-secondary fw-semibold mb-1">Foto ${index + 1}</div>
+        <img src="${img}" class="img-fluid rounded border mb-2" style="height: 110px; width: 100%; object-fit: cover;">
+        <div class="d-flex justify-content-center gap-1 flex-wrap mb-1">
+          <button type="button"
+                  class="btn btn-sm btn-outline-primary py-0 px-2"
+                  onclick="moverImagenExistente(${index}, -1)"
+                  ${index === 0 ? "disabled" : ""}
+                  title="Mover antes">
+            <i class="bi bi-arrow-up"></i> Subir
+          </button>
+          <button type="button"
+                  class="btn btn-sm btn-outline-primary py-0 px-2"
+                  onclick="moverImagenExistente(${index}, 1)"
+                  ${index === imagenesExistentes.length - 1 ? "disabled" : ""}
+                  title="Mover después">
+            <i class="bi bi-arrow-down"></i> Bajar
+          </button>
+        </div>
+        <button type="button"
+                class="btn btn-sm btn-danger w-100"
+                onclick="eliminarImagen(${index})">
+          Eliminar
+        </button>
+      </div>
     </div>`;
   });
 }
+
+window.moverImagenExistente = function(index, direccion) {
+  const nuevoIndex = index + direccion;
+  if (nuevoIndex < 0 || nuevoIndex >= imagenesExistentes.length) return;
+
+  const temp = imagenesExistentes[index];
+  imagenesExistentes[index] = imagenesExistentes[nuevoIndex];
+  imagenesExistentes[nuevoIndex] = temp;
+
+  renderImagenesActuales();
+};
 
 window.eliminarImagen = function(index) {
   imagenesExistentes.splice(index, 1);
@@ -307,6 +397,7 @@ window.eliminarImagen = function(index) {
 
 function limpiarFotosYPreviews() {
   imagenesExistentes = [];
+  fotosNuevasPendientes = [];
   renderImagenesActuales();
 
   document.querySelectorAll(".grupo").forEach((g) => {
@@ -443,8 +534,12 @@ document.getElementById("form").addEventListener("submit", async (e) => {
     const grupos = document.querySelectorAll(".grupo");
     let totalImagenes = 0;
 
-    grupos.forEach((g) => {
-      totalImagenes += g.querySelector(`[name^="photos_"]`)?.files?.length || 0;
+    grupos.forEach((g, idx) => {
+      if (idx === 0 && fotosNuevasPendientes.length > 0) {
+        totalImagenes += fotosNuevasPendientes.length;
+      } else {
+        totalImagenes += g.querySelector(`[name^="photos_"]`)?.files?.length || 0;
+      }
     });
 
     let procesadas = 0;
@@ -455,7 +550,9 @@ document.getElementById("form").addEventListener("submit", async (e) => {
 
       let imagenes = eraEdicion ? [...imagenesExistentes] : [];
       const inputFotos = g.querySelector(`[name^="photos_"]`);
-      const files = Array.from(inputFotos?.files || []);
+      const files = (i === 0 && fotosNuevasPendientes.length > 0)
+        ? [...fotosNuevasPendientes]
+        : Array.from(inputFotos?.files || []);
 
       for (const file of files) {
         const compressed = await compressImage(file);
