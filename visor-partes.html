@@ -242,6 +242,10 @@
       padding: 10px 12px;
     }
 
+    .mapa-wrapper-rel {
+      position: relative;
+    }
+
     #mapaTramosAvance {
       height: 440px;
       width: 100%;
@@ -251,12 +255,86 @@
     }
 
     body.modo-mapa-dedicado #mapaTramosAvance {
-      height: 540px;
+      height: 550px;
+    }
+
+    .mapa-leyenda-flotante {
+      position: absolute;
+      bottom: 14px;
+      right: 12px;
+      z-index: 450;
+      max-width: 290px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      border-radius: 10px;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+      padding: 9px 11px;
+      font-size: 11.5px;
+    }
+
+    .mapa-leyenda-item {
+      border: 1px solid #e9ecef;
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: #ffffff;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mapa-leyenda-item:hover,
+    .mapa-leyenda-item.activo {
+      border-color: #0d6efd;
+      background: #f0f6ff;
+      transform: translateX(-2px);
+    }
+
+    .mapa-pin-badge {
+      background: transparent !important;
+      border: none !important;
+    }
+
+    .mapa-pin-circulo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 11px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transform: translate(-50%, -50%);
+    }
+
+    .foco-detalle-panel {
+      background: #f8fafc;
+      border: 1px solid #dbe4ee;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .foco-tarea-chip {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
     }
 
     @media (max-width: 575.98px) {
       body {
         padding-bottom: 92px;
+      }
+
+      .mapa-leyenda-flotante {
+        max-width: 215px;
+        bottom: 24px;
+        right: 8px;
+        padding: 7px 9px;
+        font-size: 10.5px;
       }
 
       .kpi-card .card-body {
@@ -645,10 +723,30 @@
         </div>
       </div>
 
-      <div id="mapaTramosAvance"></div>
+      <div class="mapa-wrapper-rel">
+        <div id="mapaTramosAvance"></div>
+
+        <!-- Referencia / Leyenda interactiva de círculos y tramos -->
+        <div id="leyendaMapaAvance" class="mapa-leyenda-flotante">
+          <div class="d-flex justify-content-between align-items-center gap-2">
+            <span class="fw-bold text-dark">
+              <i class="bi bi-signpost-2-fill text-danger me-1"></i> Referencia de círculos
+            </span>
+            <button type="button" id="btnToggleLeyendaMapa" class="btn btn-link btn-sm p-0 text-decoration-none text-secondary" title="Minimizar o expandir referencia">
+              <i class="bi bi-chevron-down"></i>
+            </button>
+          </div>
+          <div id="cuerpoLeyendaMapa" class="mt-2">
+            <div class="text-muted small">Sin zonas de avance activas.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detalle enriquecido del círculo seleccionado o #1 -->
+      <div id="detalleFocoCirculo" class="foco-detalle-panel mt-3"></div>
 
       <!-- Resumen rápido por Tarea de lo filtrado en el mapa -->
-      <div id="resumenDesgloseMapaAvance" class="row g-2 mt-3"></div>
+      <div id="resumenDesgloseMapaAvance" class="row g-2 mt-2"></div>
     </div>
   </div>
 
@@ -926,6 +1024,8 @@ let capaVisorTramos = null;
 let capaVisorPuntos25m = null;
 let capaVisorAvance = null;
 let modoAvanceVisorActivo = true;
+let clustersMapaActuales = [];
+let indiceCirculoSeleccionado = 0;
 
 function escapeHTML(str) {
   return String(str ?? "")
@@ -1224,7 +1324,7 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 }
 
 // =========================================================
-// 🗺️ MAPA DE TRAMOS (RN 12 / RN 16) + HITOS 25m + AVANCE (partes_diarios -> progresivas)
+// 🗺️ MAPA DE TRAMOS (RN 12 / RN 16) + HITOS 25m + AVANCE + LEYENDA
 // =========================================================
 function esCoordenadaRegionValida(lat, lon) {
   return (
@@ -1310,7 +1410,6 @@ function obtenerProgresivasTramo(rutaCanon, desdeKm, hastaKm) {
   return enRango.length >= 2 ? enRango : todas;
 }
 
-// Genera puntos interpolados cada 25 m (0,025 km) dentro de un tramo usando progresivas reales
 function generarPuntosCada25mTramo(rutaCanon, desdeKm, hastaKm) {
   const minK = Math.min(Number(desdeKm), Number(hastaKm));
   const maxK = Math.max(Number(desdeKm), Number(hastaKm));
@@ -1390,7 +1489,6 @@ function actualizarCapaPuntos25mVisor() {
   });
 }
 
-// Busca la coordenada en tabla progresivas a partir de ruta + km (interpolando si hay vecinas)
 function buscarCoordPorRutaYKmVisor(rutaCanon, kmObjetivo) {
   const lista = obtenerTodasProgresivasRuta(rutaCanon).filter((x) => Number.isFinite(x.progNum));
   if (!lista.length || !Number.isFinite(kmObjetivo)) return null;
@@ -1610,10 +1708,132 @@ function renderizarTramosBaseVisor() {
   }
 }
 
+function obtenerRangoTextoCluster(c) {
+  return Math.abs(c.maxKmC - c.minKmC) < 0.005
+    ? `Km ${fmtKm3(c.minKmC)}`
+    : `Km ${fmtKm3(c.minKmC)} – ${fmtKm3(c.maxKmC)}`;
+}
+
+function renderizarLeyendaYDetalleCirculos() {
+  const contLeyenda = document.getElementById("cuerpoLeyendaMapa");
+  const contDetalle = document.getElementById("detalleFocoCirculo");
+  if (!contLeyenda || !contDetalle) return;
+
+  if (!modoAvanceVisorActivo || !clustersMapaActuales.length) {
+    contLeyenda.innerHTML = `<div class="text-muted small">Activá <strong>Avance</strong> o filtrá partes con Km para ver la referencia.</div>`;
+    contDetalle.innerHTML = `
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+        <span>
+          <i class="bi bi-info-circle text-primary me-1"></i>
+          <strong>Referencia de capas:</strong>
+          <span class="badge bg-primary bg-opacity-10 text-primary ms-1">RN 12</span>
+          <span class="badge bg-success bg-opacity-10 text-success ms-1">RN 16</span>
+          <span class="ms-1">· Acercá el zoom (nivel 13+) para ver hitos cada 25 m.</span>
+        </span>
+      </div>
+    `;
+    return;
+  }
+
+  if (indiceCirculoSeleccionado >= clustersMapaActuales.length) {
+    indiceCirculoSeleccionado = 0;
+  }
+
+  contLeyenda.innerHTML = `
+    <div class="d-flex flex-column gap-1">
+      ${clustersMapaActuales.map((c, idx) => {
+        const activo = idx === indiceCirculoSeleccionado;
+        const rangoTxt = obtenerRangoTextoCluster(c);
+        return `
+          <div class="mapa-leyenda-item ${activo ? "activo" : ""}" onclick="seleccionarCirculoMapa(${idx}, true)" onmouseenter="seleccionarCirculoMapa(${idx}, false)">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <span class="d-flex align-items-center gap-1 fw-bold text-dark">
+                <span class="d-inline-block rounded-circle" style="width:10px;height:10px;background:${c.color};"></span>
+                #${idx + 1} · RN ${escapeHTML(c.rutaCanon)}
+              </span>
+              <span class="badge bg-light text-dark border" style="font-size:10px;">${c.cantidad} p.</span>
+            </div>
+            <div class="text-secondary mt-1" style="font-size:10.5px;">
+              <strong>${escapeHTML(rangoTxt)}</strong> · ${escapeHTML(c.tareasDetalladas[0]?.tarea || "Sin tarea")}
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+    <div class="border-top mt-2 pt-1 text-muted" style="font-size:10px;">
+      <span style="color:#0d6efd;font-weight:700;">— RN 12</span> ·
+      <span style="color:#198754;font-weight:700;">— RN 16</span> ·
+      Zoom ≥ 13: hitos 25 m
+    </div>
+  `;
+
+  const sel = clustersMapaActuales[indiceCirculoSeleccionado];
+  const rangoSelTxt = obtenerRangoTextoCluster(sel);
+
+  contDetalle.innerHTML = `
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge rounded-pill text-white fw-bold px-3 py-1" style="background:${sel.color};">
+          ${indiceCirculoSeleccionado === 0 ? "CÍRCULO #1 · MAYOR ACTIVIDAD" : `CÍRCULO #${indiceCirculoSeleccionado + 1}`}
+        </span>
+        <span class="fw-bold text-dark">RN N° ${escapeHTML(sel.rutaCanon)} · ${escapeHTML(rangoSelTxt)}</span>
+        <span class="text-muted small">(${escapeHTML(fmtKm3(sel.kmsAcum))} km acum. · ${sel.cantidad} parte(s) · ${sel.diasCount} día(s))</span>
+      </div>
+      <div class="d-flex flex-wrap gap-1">
+        ${clustersMapaActuales.map((c, idx) => `
+          <button type="button" class="btn btn-sm rounded-pill px-2 py-0 ${idx === indiceCirculoSeleccionado ? "btn-dark fw-semibold" : "btn-outline-secondary"}" style="font-size:11px;" onclick="seleccionarCirculoMapa(${idx}, true)">
+            #${idx + 1}
+          </button>
+        `).join("")}
+      </div>
+    </div>
+
+    ${sel.empresasLista.length ? `
+      <div class="small text-secondary mb-2">
+        <i class="bi bi-building me-1"></i><strong>Empresas en el círculo:</strong> ${escapeHTML(sel.empresasLista.join(" · "))}
+      </div>
+    ` : ""}
+
+    <div class="row g-2">
+      ${sel.tareasDetalladas.map((t) => {
+        const cantStr = formatearMapaUnidades(t.unidades) || `${t.count} parte(s)`;
+        return `
+          <div class="col-12 col-sm-6 col-lg-4">
+            <div class="foco-tarea-chip h-100">
+              <div class="fw-bold text-dark text-truncate" title="${escapeHTML(t.tarea)}">${escapeHTML(t.tarea)}</div>
+              <div class="text-primary fw-semibold mt-1">${escapeHTML(cantStr)}</div>
+              <div class="text-muted" style="font-size:11px;">${t.count} parte(s) en este círculo</div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+window.seleccionarCirculoMapa = function(idx, centrarMapa) {
+  if (idx < 0 || idx >= clustersMapaActuales.length) return;
+  indiceCirculoSeleccionado = idx;
+  renderizarLeyendaYDetalleCirculos();
+
+  const c = clustersMapaActuales[idx];
+  if (centrarMapa && mapaVisorInstancia && c && esCoordenadaRegionValida(c.lat, c.lon)) {
+    mapaVisorInstancia.setView([c.lat, c.lon], Math.max(mapaVisorInstancia.getZoom(), 11), { animate: true });
+    if (c.layerCirculo) {
+      c.layerCirculo.openPopup();
+    }
+  }
+};
+
 function renderizarAvanceSobreMapaVisor(listaPartes) {
   if (!capaVisorAvance || !mapaVisorInstancia) return;
   capaVisorAvance.clearLayers();
-  if (!modoAvanceVisorActivo) return;
+  clustersMapaActuales = [];
+
+  if (!modoAvanceVisorActivo) {
+    renderizarLeyendaYDetalleCirculos();
+    return;
+  }
 
   const puntos = [];
   for (const p of listaPartes || []) {
@@ -1652,13 +1872,18 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
       centroKm,
       spanKm,
       pesoCant,
+      fechaKey: obtenerClaveFechaOrden(p.fecha),
       kmTxt: formatearKmParaTabla(p.km, p.ruta),
-      tarea: (p.tarea || "").trim(),
-      empresa: (p.empresa || "").trim()
+      tarea: (p.tarea || "SIN TAREA").trim(),
+      empresa: (p.empresa || "").trim(),
+      cantItem
     });
   }
 
-  if (!puntos.length) return;
+  if (!puntos.length) {
+    renderizarLeyendaYDetalleCirculos();
+    return;
+  }
 
   const visitados = new Set();
   const clusters = [];
@@ -1702,33 +1927,53 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
       if (d > radioMetros) radioMetros = d;
     }
 
+    const diasSet = new Set(grupo.map((g) => g.fechaKey).filter(Boolean));
     const kmsLista = [...new Set(grupo.map((g) => g.kmTxt).filter((k) => k && k !== "—"))].slice(0, 4);
-    const tareasLista = [...new Set(grupo.map((g) => g.tarea).filter(Boolean))].slice(0, 2);
-    const empresasLista = [...new Set(grupo.map((g) => g.empresa).filter(Boolean))].slice(0, 2);
+    const empresasLista = [...new Set(grupo.map((g) => g.empresa).filter(Boolean))];
+
+    const mapTareasCluster = new Map();
+    grupo.forEach((g) => {
+      if (!mapTareasCluster.has(g.tarea)) {
+        mapTareasCluster.set(g.tarea, { tarea: g.tarea, count: 0, unidades: {} });
+      }
+      const tObj = mapTareasCluster.get(g.tarea);
+      tObj.count += 1;
+      if (g.cantItem) {
+        tObj.unidades[g.cantItem.unidad] = (tObj.unidades[g.cantItem.unidad] || 0) + g.cantItem.valor;
+      }
+    });
+
+    const tareasDetalladas = Array.from(mapTareasCluster.values())
+      .sort((a, b) => b.count - a.count);
 
     clusters.push({
       lat: centroLat,
       lon: centroLon,
       rutaCanon: grupo[0].rutaCanon,
       cantidad: grupo.length,
+      diasCount: diasSet.size,
       minKmC,
       maxKmC,
       kmsAcum,
       score,
       radioMetros: Math.min(3200, Math.max(750, radioMetros)),
       kmsLista,
-      tareasLista,
-      empresasLista
+      empresasLista,
+      tareasDetalladas,
+      color: "#dc3545",
+      layerCirculo: null
     });
   }
 
   clusters.sort((a, b) => b.score - a.score);
+  const topClusters = clusters.slice(0, 5);
 
   const boundsAvance = [];
-  clusters.slice(0, 5).forEach((c, idx) => {
+  topClusters.forEach((c, idx) => {
     const esTop1 = idx === 0;
     const esTop2 = idx === 1;
     const color = esTop1 ? "#dc3545" : (esTop2 ? "#fd7e14" : "#0dcaf0");
+    c.color = color;
 
     const circulo = L.circle([c.lat, c.lon], {
       radius: c.radioMetros,
@@ -1739,26 +1984,52 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
       dashArray: esTop1 ? null : "5, 5"
     });
 
-    const rangoTxt = Math.abs(c.maxKmC - c.minKmC) < 0.005
-      ? `Km ${fmtKm3(c.minKmC)}`
-      : `Km ${fmtKm3(c.minKmC)} – ${fmtKm3(c.maxKmC)}`;
+    c.layerCirculo = circulo;
+
+    const rangoTxt = obtenerRangoTextoCluster(c);
+    const tareasResumenPopup = c.tareasDetalladas
+      .slice(0, 3)
+      .map((t) => {
+        const uStr = formatearMapaUnidades(t.unidades);
+        return `• ${escapeHTML(t.tarea)}${uStr ? ` (${escapeHTML(uStr)})` : ""}`;
+      })
+      .join("<br>");
 
     circulo.bindPopup(`
-      <div style="text-align:center;max-width:230px;font-family:sans-serif;">
-        <span class="badge ${esTop1 ? "bg-danger" : (esTop2 ? "bg-warning text-dark" : "bg-info text-dark")} mb-1">
-          ${esTop1 ? "MAYOR ACTIVIDAD POR KM" : `RANKING #${idx + 1} POR KM`}
-        </span><br>
-        <b>RN N° ${escapeHTML(c.rutaCanon)} · ${escapeHTML(rangoTxt)}</b><br>
-        <small style="color:#333;">${c.cantidad} parte(s) · ${escapeHTML(fmtKm3(c.kmsAcum))} km acum.</small>
-        ${c.empresasLista.length ? `<br><small style="color:#0d6efd;">${escapeHTML(c.empresasLista.join(" · "))}</small>` : ""}
-        ${c.tareasLista.length ? `<br><small style="color:#555;">${escapeHTML(c.tareasLista.join(" · "))}</small>` : ""}
-        ${c.kmsLista.length ? `<br><small style="color:#777;">Km: ${escapeHTML(c.kmsLista.join(", "))}</small>` : ""}
+      <div style="text-align:left;max-width:250px;font-family:sans-serif;">
+        <div style="text-align:center;">
+          <span class="badge ${esTop1 ? "bg-danger" : (esTop2 ? "bg-warning text-dark" : "bg-info text-dark")} mb-1">
+            ${esTop1 ? "CÍRCULO #1 · MAYOR ACTIVIDAD" : `CÍRCULO #${idx + 1}`}
+          </span>
+        </div>
+        <div><b>RN N° ${escapeHTML(c.rutaCanon)} · ${escapeHTML(rangoTxt)}</b></div>
+        <small style="color:#333;">${c.cantidad} parte(s) · ${c.diasCount} día(s) · ${escapeHTML(fmtKm3(c.kmsAcum))} km acum.</small>
+        ${c.empresasLista.length ? `<br><small style="color:#0d6efd;"><b>Empresas:</b> ${escapeHTML(c.empresasLista.join(" · "))}</small>` : ""}
+        ${tareasResumenPopup ? `<div style="margin-top:4px;font-size:11px;color:#222;"><b>Tareas:</b><br>${tareasResumenPopup}</div>` : ""}
       </div>
     `);
 
+    circulo.on("click", () => {
+      seleccionarCirculoMapa(idx, false);
+    });
+
+    const badgeMarker = L.marker([c.lat, c.lon], {
+      interactive: false,
+      icon: L.divIcon({
+        className: "mapa-pin-badge",
+        html: `<div class="mapa-pin-circulo" style="background:${color};">#${idx + 1}</div>`,
+        iconSize: [0, 0]
+      })
+    });
+
     capaVisorAvance.addLayer(circulo);
+    capaVisorAvance.addLayer(badgeMarker);
     boundsAvance.push([c.lat, c.lon]);
   });
+
+  clustersMapaActuales = topClusters;
+  indiceCirculoSeleccionado = 0;
+  renderizarLeyendaYDetalleCirculos();
 
   if (boundsAvance.length >= 2) {
     mapaVisorInstancia.fitBounds(boundsAvance, { padding: [35, 35], maxZoom: 12 });
@@ -1877,6 +2148,14 @@ function abrirMapaAvanceEnNuevaPestana() {
 }
 
 document.getElementById("btnVistaMapaAvance")?.addEventListener("click", abrirMapaAvanceEnNuevaPestana);
+
+document.getElementById("btnToggleLeyendaMapa")?.addEventListener("click", () => {
+  const cuerpo = document.getElementById("cuerpoLeyendaMapa");
+  const btn = document.getElementById("btnToggleLeyendaMapa");
+  if (!cuerpo || !btn) return;
+  const oculto = cuerpo.classList.toggle("d-none");
+  btn.innerHTML = oculto ? `<i class="bi bi-chevron-up"></i>` : `<i class="bi bi-chevron-down"></i>`;
+});
 
 document.getElementById("btnMapaCalles")?.addEventListener("click", () => {
   aplicarTipoMapaVisor("calles");
