@@ -1173,7 +1173,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const colLeftValX = 31;
   const colLeftMaxWidth = colRightX - colLeftValX - 4;
   const colRightMaxWidth = marginX + contentWidth - colRightValX - 2;
-  const lineStep = 4.6;
+  const lineStep = 4.8;
 
   doc.setDrawColor(150);
   doc.setLineWidth(0.3);
@@ -1218,7 +1218,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   doc.text(tituloLines, 128, tituloStartY, { align: "center" });
   doc.setTextColor(0, 0, 0);
 
-  y += 27.5;
+  y += 28;
 
   doc.setFontSize(9.5);
   const tareaLines = doc.splitTextToSize(String(r.tarea || "-"), colLeftMaxWidth);
@@ -1231,21 +1231,21 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const row3Height = Math.max(lineStep, tareaLines.length * lineStep);
   const row4Height = Math.max(lineStep, lineStep);
 
-  const camposBaseHeight = 9.5 + row1Height + row2Height + row3Height + row4Height + 2.5;
-  const obsBlockHeight = mostrarObservacion ? (6.5 + obsLines.length * 4.3 + 5.5) : 0;
+  const camposBaseHeight = 10 + row1Height + row2Height + row3Height + row4Height + 3;
+  const obsBlockHeight = mostrarObservacion ? (7 + obsLines.length * 4.5 + 6.5) : 0;
   const datosBoxHeight = camposBaseHeight + obsBlockHeight;
 
   doc.setDrawColor(175);
   doc.rect(marginX, y, contentWidth, datosBoxHeight);
 
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.2, "FD");
+  doc.rect(marginX, y, contentWidth, 7.5, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.0);
+  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.2);
 
-  let curY = y + 11.5;
+  let curY = y + 12;
   doc.setFontSize(9.5);
 
   const dibujarCampo = (etiqueta, valor, xLabel, xVal, maxW, yPos) => {
@@ -1273,50 +1273,54 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   curY += row4Height;
 
   if (mostrarObservacion) {
-    curY += 1.5;
+    curY += 2;
     doc.setFont(undefined, "bold");
     doc.text("Observación:", marginX + 3, curY);
-    curY += 4.3;
+    curY += 4.5;
 
-    const obsBoxHeight = obsLines.length * 4.3 + 4.5;
+    const obsBoxHeight = obsLines.length * 4.5 + 5;
     doc.setDrawColor(205);
-    doc.rect(marginX + 3, curY - 2.3, contentWidth - 6, obsBoxHeight);
+    doc.rect(marginX + 3, curY - 2.5, contentWidth - 6, obsBoxHeight);
 
     doc.setFont(undefined, "normal");
-    doc.text(obsLines, marginX + 5, curY + 1.0);
+    doc.text(obsLines, marginX + 5, curY + 1.2);
   }
 
-  y += datosBoxHeight + 4.5;
+  y += datosBoxHeight + 5;
 
   doc.setDrawColor(175);
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.2, "FD");
+  doc.rect(marginX, y, contentWidth, 7.5, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.0);
+  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.2);
 
-  y += 9.5;
+  y += 10.5;
 
   const imagenes = Array.isArray(r.imagenes) ? r.imagenes.filter(Boolean) : [];
   const totalFotos = imagenes.length;
   if (totalFotos === 0) return;
 
-  const footerReserve = 10;
-  const availableHeight = Math.max(60, 290 - footerReserve - y);
-  const gap = 2.5;
+  const footerReserve = 12;
+  const availableHeight = 290 - footerReserve - y;
+  const gap = 5;
 
   let boxWidth = (contentWidth - gap) / 2;
-  let boxHeight = totalFotos <= 2
-    ? Math.min(105, Math.max(68, availableHeight - 2))
-    : Math.min(86, Math.max(62, Math.floor((availableHeight - gap) / 2)));
+  let boxHeight = 68;
   let rowStep = boxHeight + gap;
   let singleCentered = false;
 
   if (totalFotos === 1) {
     singleCentered = true;
-    boxWidth = contentWidth * 0.92;
-    boxHeight = Math.min(125, Math.max(75, availableHeight - 2));
+    boxWidth = contentWidth * 0.85;
+    boxHeight = Math.min(115, Math.max(70, availableHeight - 4));
+    rowStep = boxHeight + gap;
+  } else if (totalFotos === 2) {
+    boxHeight = Math.min(82, Math.max(55, availableHeight - 4));
+    rowStep = boxHeight + gap;
+  } else {
+    boxHeight = Math.min(68, Math.max(48, Math.floor((availableHeight - gap) / 2)));
     rowStep = boxHeight + gap;
   }
 
@@ -1341,7 +1345,6 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
 
       let imgWidth = imgProps.width;
       let imgHeight = imgProps.height;
-      const esVertical = imgHeight > imgWidth;
 
       doc.setFillColor(245, 247, 250);
       doc.rect(x, y, boxWidth, boxHeight, "F");
@@ -1349,9 +1352,8 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
       doc.setDrawColor(185);
       doc.rect(x, y, boxWidth, boxHeight);
 
-      const innerPad = 1.2;
-      // Si la foto es vertical, le damos un poco más de ancho permitido dentro de su caja
-      const maxW = esVertical ? Math.min(boxWidth - innerPad * 2, (boxWidth - innerPad * 2) * 1.15) : (boxWidth - innerPad * 2);
+      const innerPad = 1.5;
+      const maxW = boxWidth - innerPad * 2;
       const maxH = boxHeight - innerPad * 2;
       const ratio = Math.min(maxW / imgWidth, maxH / imgHeight);
       imgWidth *= ratio;
