@@ -403,7 +403,7 @@ let contextoOrganizacionCache = null;
 let sesionCache = null;
 let ultimosRegistrosFiltrados = [];
 let limiteActualVisible = LIMITE_INICIAL;
-let cacheProgresivasPorRuta = new Map();
+let cacheTodasProgresivas = null;
 
 function obtenerModalWhatsApp() {
   const el = document.getElementById("modalCompartirWhatsApp");
@@ -483,17 +483,34 @@ function inicializarPreferenciaFotosMapa() {
   });
 }
 
-// 📏 CONSULTA POR KM (soporta número/texto o rango "desde-hasta")
-function parsearNumeroKm(valor) {
-  if (valor == null) return NaN;
-  const limpio = String(valor)
-    .replace(/km/gi, "")
-    .trim()
-    .replace(",", ".");
-  const match = limpio.match(/-?\d+(?:\.\d+)?/);
+// 📏 PARSEO DE KM / PROGRESIVA (soporta "1.115", "1,115", "1.115 - 1.116", "59.8", etc.)
+function parsearTokenKm(token) {
+  if (token == null) return NaN;
+  const limpio = String(token)
+    .replace(/km|prog\.?|progresiva/gi, "")
+    .trim();
+  if (!limpio) return NaN;
+
+  // Si tiene punto y coma (ej. "1.115,500" o "1.115"):
+  // Si el último separador es coma, el punto es miles y la coma decimal ("1.115,5" -> "1115.5").
+  // Si solo tiene puntos y hay 3 dígitos tras el punto (ej. "1.115"), en progresivas viales suele ser miles ("1115").
+  let normalizado = limpio;
+  if (normalizado.includes(",") && normalizado.includes(".")) {
+    normalizado = normalizado.replace(/\./g, "").replace(",", ".");
+  } else if (normalizado.includes(",")) {
+    normalizado = normalizado.replace(",", ".");
+  } else if (/^-?\d{1,3}(?:\.\d{3})+$/.test(normalizado)) {
+    normalizado = normalizado.replace(/\./g, "");
+  }
+
+  const match = normalizado.match(/-?\d+(?:\.\d+)?/);
   if (!match) return NaN;
   const num = parseFloat(match[0]);
   return Number.isFinite(num) ? num : NaN;
+}
+
+function parsearNumeroKm(valor) {
+  return parsearTokenKm(valor);
 }
 
 function extraerValoresProgresivaKm(kmValor) {
@@ -505,7 +522,7 @@ function extraerValoresProgresivaKm(kmValor) {
   const nums = [];
 
   for (const parte of partes) {
-    const n = parsearNumeroKm(parte);
+    const n = parsearTokenKm(parte);
     if (!Number.isNaN(n)) {
       nums.push(n);
     }
@@ -513,46 +530,38 @@ function extraerValoresProgresivaKm(kmValor) {
 
   if (nums.length > 0) return nums;
 
-  const unico = parsearNumeroKm(texto);
+  const unico = parsearTokenKm(texto);
   return Number.isNaN(unico) ? [] : [unico];
 }
 
-function normalizarClaveRuta(ruta) {
-  return String(ruta || "")
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, " ");
+function extraerNumeroRuta(rutaTexto) {
+  const match = String(rutaTexto || "").match(/\d+/);
+  return match ? match[0] : "";
 }
 
-async function obtenerProgresivasCandidatas(ruta) {
-  const claveRuta = normalizarClaveRuta(ruta) || "__SIN_RUTA__";
-  if (cacheProgresivasPorRuta.has(claveRuta)) {
-    return cacheProgresivasPorRuta.get(claveRuta);
-  }
+async function obtenerTodasLasProgresivas() {
+  if (cacheTodasProgresivas) return cacheTodasProgresivas;
 
-  let query = supabaseClient
+  const { data, error } = await supabaseClient
     .from("progresivas")
     .select("id, ruta, progresiva, distrito, latitud, longitud")
     .not("latitud", "is", null)
     .not("longitud", "is", null);
 
-  if (ruta && String(ruta).trim()) {
-    query = query.ilike("ruta", String(ruta).trim());
-  }
-
-  const { data, error } = await query;
   if (error) {
     console.warn("Error consultando tabla progresivas:", error);
-    cacheProgresivasPorRuta.set(claveRuta, []);
+    cacheTodasProgresivas = [];
     return [];
   }
 
-  const filasValidas = (data || [])
+  cacheTodasProgresivas = (data || [])
     .map(item => ({
       ...item,
       progresivaNum: Number(item.progresiva),
       latNum: Number(item.latitud),
-      lonNum: Number(item.longitud)
+      lonNum: Number(item.longitud),
+      numRuta: extraerNumeroRuta(item.ruta),
+      distritoNorm: normalizarTexto(item.distrito)
     }))
     .filter(item =>
       Number.isFinite(item.progresivaNum) &&
@@ -560,8 +569,52 @@ async function obtenerProgresivasCandidatas(ruta) {
       Number.isFinite(item.lonNum)
     );
 
-  cacheProgresivasPorRuta.set(claveRuta, filasValidas);
-  return filasValidas;
+  return cacheTodasProgresivas;
+}
+
+function filtrarCandidatasPorInforme(todas, registro) {
+  const numRutaInf = extraerNumeroRuta(registro.ruta);
+  const subNorm = normalizarTexto(registro.subtramo);
+
+  let candidatas = todas;
+
+  if (numRutaInf) {
+    const porRuta = candidatas.filter(f => f.numRuta === numRutaInf);
+    if (porRuta.length > 0) candidatas = porRuta;
+  }
+
+  // Rangos de referencia:
+  // RN 12 (Corrientes): 871.200 a 1206.690
+  // RN 16 (Chaco): 0 a 211.200
+  if (numRutaInf === "12" || subNorm.includes("CORRIENTES")) {
+    const tramoCorrientes = candidatas.filter(
+      f => f.progresivaNum >= 800 && f.progresivaNum <= 1300
+    );
+    if (tramoCorrientes.length > 0) candidatas = tramoCorrientes;
+  } else if (numRutaInf === "16" || subNorm.includes("CHACO")) {
+    const tramoChaco = candidatas.filter(
+      f => f.progresivaNum >= 0 && f.progresivaNum <= 260
+    );
+    if (tramoChaco.length > 0) candidatas = tramoChaco;
+  }
+
+  return candidatas;
+}
+
+function ajustarEscalaAProgresivas(valorKm, candidatas) {
+  if (!Number.isFinite(valorKm) || !candidatas || candidatas.length === 0) {
+    return valorKm;
+  }
+
+  const minProg = Math.min(...candidatas.map(c => c.progresivaNum));
+  const maxProg = Math.max(...candidatas.map(c => c.progresivaNum));
+
+  // Si el informe trae un decimal pequeño (ej. 1.115) pero la tabla está en miles (ej. 871 a 1206)
+  if (valorKm < 10 && minProg > 100 && valorKm * 1000 >= minProg - 50 && valorKm * 1000 <= maxProg + 50) {
+    return valorKm * 1000;
+  }
+
+  return valorKm;
 }
 
 function buscarMasCercanaAProgresiva(filas, objetivoKm) {
@@ -595,18 +648,18 @@ async function resolverCoordenadasParaMapa(registro) {
     };
   }
 
-  const valoresKm = extraerValoresProgresivaKm(registro.km);
-  if (valoresKm.length === 0) return null;
+  const valoresBrutos = extraerValoresProgresivaKm(registro.km);
+  if (valoresBrutos.length === 0) return null;
 
-  let filas = await obtenerProgresivasCandidatas(registro.ruta);
-  if (filas.length === 0 && registro.ruta) {
-    filas = await obtenerProgresivasCandidatas("");
-  }
-  if (filas.length === 0) return null;
+  const todas = await obtenerTodasLasProgresivas();
+  if (todas.length === 0) return null;
+
+  const candidatas = filtrarCandidatasPorInforme(todas, registro);
+  const valoresKm = valoresBrutos.map(v => ajustarEscalaAProgresivas(v, candidatas));
 
   if (valoresKm.length >= 2) {
-    const inicio = buscarMasCercanaAProgresiva(filas, valoresKm[0]);
-    const fin = buscarMasCercanaAProgresiva(filas, valoresKm[1]);
+    const inicio = buscarMasCercanaAProgresiva(candidatas, valoresKm[0]);
+    const fin = buscarMasCercanaAProgresiva(candidatas, valoresKm[1]);
 
     if (inicio && fin) {
       return {
@@ -631,7 +684,7 @@ async function resolverCoordenadasParaMapa(registro) {
     return null;
   }
 
-  const encontrada = buscarMasCercanaAProgresiva(filas, valoresKm[0]);
+  const encontrada = buscarMasCercanaAProgresiva(candidatas, valoresKm[0]);
   if (!encontrada) return null;
 
   return {
