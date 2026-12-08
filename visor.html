@@ -197,7 +197,7 @@
             <i class="bi bi-globe-americas"></i> Satelital
           </button>
         </div>
-        <button type="button" id="btnMapaAvance" class="btn btn-sm btn-outline-info fw-semibold" title="Resaltar zonas con mayor concentración de informes">
+        <button type="button" id="btnMapaAvance" class="btn btn-sm btn-outline-info fw-semibold" title="Resaltar zonas con mayor actividad por Km">
           <i class="bi bi-activity"></i> Avance
         </button>
         <div class="form-check form-switch m-0 ms-1">
@@ -590,6 +590,35 @@ function parsearNumeroKm(valor) {
   return parsearTokenKm(valor, false);
 }
 
+function obtenerRangoKmDeRegistro(registro) {
+  const numRutaCanonico = extraerNumeroRutaCanonico(registro?.ruta);
+  const subNorm = normalizarTexto(registro?.subtramo);
+  const esRuta12 = numRutaCanonico === "12" || subNorm.includes("CORRIENTES");
+  const valores = extraerValoresProgresivaKm(registro?.km, esRuta12);
+
+  if (valores.length === 0) return null;
+
+  let minKm = valores[0];
+  let maxKm = valores[0];
+  for (const v of valores) {
+    if (v < minKm) minKm = v;
+    if (v > maxKm) maxKm = v;
+  }
+
+  return {
+    minKm,
+    maxKm,
+    centroKm: (minKm + maxKm) / 2,
+    spanKm: Math.max(0.25, maxKm - minKm)
+  };
+}
+
+function formatearNumeroKmCorto(valor) {
+  if (!Number.isFinite(valor)) return "";
+  const redondeado = Math.round(valor * 100) / 100;
+  return Number.isInteger(redondeado) ? String(redondeado) : redondeado.toFixed(2).replace(/\.?0+$/, "");
+}
+
 function ordenarRegistrosRango(registros, criterioOrden = "fecha_asc") {
   const copia = [...(registros || [])];
 
@@ -958,7 +987,7 @@ function aplicarFiltroOrganizacion(query, contexto) {
   return query;
 }
 
-// 🗺️ INICIALIZAR MAPA DEL VISOR (CALLES / SATELITAL + AVANCE)
+// 🗺️ INICIALIZAR MAPA DEL VISOR (CALLES / SATELITAL + AVANCE POR KM)
 const mapaVisor = L.map("mapaVisor", { preferCanvas: true }).setView([-27.4692, -58.8341], 8);
 
 const capaCalles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -1015,25 +1044,53 @@ function aplicarEstadoBotonAvance() {
 }
 
 function calcularClustersActividad(puntos) {
-  if (!Array.isArray(puntos) || puntos.length === 0) return [];
+  const puntosConKm = (puntos || [])
+    .map((p) => {
+      const rangoKm = obtenerRangoKmDeRegistro(p.registro);
+      if (!rangoKm) return null;
+      return {
+        ...p,
+        minKm: rangoKm.minKm,
+        maxKm: rangoKm.maxKm,
+        centroKm: rangoKm.centroKm,
+        spanKm: rangoKm.spanKm,
+        rutaCanon: extraerNumeroRutaCanonico(p.registro?.ruta)
+      };
+    })
+    .filter(Boolean);
 
-  const radioGrados = 0.028;
+  if (puntosConKm.length === 0) return [];
+
+  const ventanaKm = 3.5;
+  const radioGrados = 0.035;
   const visitados = new Set();
   const clusters = [];
 
-  for (let i = 0; i < puntos.length; i++) {
+  for (let i = 0; i < puntosConKm.length; i++) {
     if (visitados.has(i)) continue;
     visitados.add(i);
 
-    const grupo = [puntos[i]];
-    for (let j = i + 1; j < puntos.length; j++) {
-      if (visitados.has(j)) continue;
-      const dLat = puntos[i].lat - puntos[j].lat;
-      const dLon = puntos[i].lon - puntos[j].lon;
-      const dist = Math.hypot(dLat, dLon);
-      if (dist <= radioGrados) {
-        visitados.add(j);
-        grupo.push(puntos[j]);
+    const grupo = [puntosConKm[i]];
+    let expandido = true;
+
+    while (expandido) {
+      expandido = false;
+      for (let j = 0; j < puntosConKm.length; j++) {
+        if (visitados.has(j)) continue;
+        const cand = puntosConKm[j];
+
+        const perteneceAlGrupo = grupo.some((miembro) => {
+          const mismaRuta = !miembro.rutaCanon || !cand.rutaCanon || miembro.rutaCanon === cand.rutaCanon;
+          const distKm = Math.abs(miembro.centroKm - cand.centroKm);
+          const distGeo = Math.hypot(miembro.lat - cand.lat, miembro.lon - cand.lon);
+          return mismaRuta && (distKm <= ventanaKm || distGeo <= radioGrados);
+        });
+
+        if (perteneceAlGrupo) {
+          visitados.add(j);
+          grupo.push(cand);
+          expandido = true;
+        }
       }
     }
 
@@ -1042,26 +1099,53 @@ function calcularClustersActividad(puntos) {
     const centroLat = sumaLat / grupo.length;
     const centroLon = sumaLon / grupo.length;
 
-    let maxRadioMetros = 650;
+    let minKmCluster = Infinity;
+    let maxKmCluster = -Infinity;
+    let kmsCubiertos = 0;
+
     for (const p of grupo) {
-      const dMetros = mapaVisor.distance([centroLat, centroLon], [p.lat, p.lon]) + 550;
+      if (p.minKm < minKmCluster) minKmCluster = p.minKm;
+      if (p.maxKm > maxKmCluster) maxKmCluster = p.maxKm;
+      kmsCubiertos += p.spanKm;
+    }
+
+    const amplitudTramoKm = Math.max(0.5, maxKmCluster - minKmCluster);
+    // Puntaje de actividad por Km: pondera intervenciones en ese tramo y recorrido/cobertura en Km
+    const scoreActividadKm = (grupo.length * 10) + (kmsCubiertos * 2.5) + amplitudTramoKm;
+
+    let maxRadioMetros = 750;
+    for (const p of grupo) {
+      const dMetros = mapaVisor.distance([centroLat, centroLon], [p.lat, p.lon]) + 650;
       if (dMetros > maxRadioMetros) maxRadioMetros = dMetros;
     }
 
     const tareas = [...new Set(grupo.map(g => g.registro.tarea).filter(Boolean))];
-    const kms = grupo.map(g => g.registro.km).filter(Boolean);
+    const kmsUnicos = [...new Set(
+      grupo
+        .map(g => String(g.registro.km || "").trim())
+        .filter(Boolean)
+    )].sort((a, b) => parsearNumeroKm(a) - parsearNumeroKm(b));
+
+    const rangoTexto = Math.abs(maxKmCluster - minKmCluster) < 0.05
+      ? `Km ${formatearNumeroKmCorto(minKmCluster)}`
+      : `Km ${formatearNumeroKmCorto(minKmCluster)} – ${formatearNumeroKmCorto(maxKmCluster)}`;
 
     clusters.push({
       lat: centroLat,
       lon: centroLon,
       cantidad: grupo.length,
-      radioMetros: Math.min(2800, Math.max(650, maxRadioMetros)),
+      minKm: minKmCluster,
+      maxKm: maxKmCluster,
+      rangoTexto,
+      kmsCubiertos: formatearNumeroKmCorto(kmsCubiertos),
+      scoreActividadKm,
+      radioMetros: Math.min(3200, Math.max(750, maxRadioMetros)),
       tareas,
-      kms
+      kms: kmsUnicos
     });
   }
 
-  clusters.sort((a, b) => b.cantidad - a.cantidad);
+  clusters.sort((a, b) => b.scoreActividadKm - a.scoreActividadKm);
   return clusters;
 }
 
@@ -1072,13 +1156,15 @@ function renderizarCapaAvance() {
   const clusters = calcularClustersActividad(ultimosPuntosMapa);
   if (clusters.length === 0) return;
 
-  clusters.forEach((cluster, idx) => {
-    const esPrincipal = idx === 0 && cluster.cantidad >= 2;
-    const esSecundario = cluster.cantidad >= 2 && !esPrincipal;
+  const top3 = clusters.slice(0, 3);
+
+  top3.forEach((cluster, idx) => {
+    const esPrincipal = idx === 0;
+    const esSecundario = idx === 1;
 
     const colorBorde = esPrincipal ? "#dc3545" : (esSecundario ? "#fd7e14" : "#0dcaf0");
     const colorRelleno = esPrincipal ? "#dc3545" : (esSecundario ? "#fd7e14" : "#0dcaf0");
-    const opacidadRelleno = esPrincipal ? 0.24 : (esSecundario ? 0.16 : 0.10);
+    const opacidadRelleno = esPrincipal ? 0.25 : (esSecundario ? 0.17 : 0.11);
 
     const circuloZona = L.circle([cluster.lat, cluster.lon], {
       radius: cluster.radioMetros,
@@ -1089,19 +1175,20 @@ function renderizarCapaAvance() {
       dashArray: esPrincipal ? null : "5, 5"
     });
 
-    const etiqueta = esPrincipal
-      ? `Zona de mayor actividad (${cluster.cantidad} informes)`
-      : `Actividad: ${cluster.cantidad} ${cluster.cantidad === 1 ? "informe" : "informes"}`;
+    const puestoTexto = esPrincipal
+      ? `#1 Mayor actividad por Km (${cluster.rangoTexto})`
+      : `#${idx + 1} Actividad por Km (${cluster.rangoTexto})`;
 
     const resumenTareas = cluster.tareas.slice(0, 2).join(" · ") || "Actividades viales";
-    const resumenKms = cluster.kms.slice(0, 3).join(", ");
+    const resumenKms = cluster.kms.slice(0, 4).join(", ");
 
     circuloZona.bindPopup(`
-      <div style="text-align: center; max-width: 210px; font-family: sans-serif;">
+      <div style="text-align: center; max-width: 225px; font-family: sans-serif;">
         <span class="badge ${esPrincipal ? "bg-danger" : (esSecundario ? "bg-warning text-dark" : "bg-info text-dark")} mb-1">
-          ${esPrincipal ? "MÁXIMA ACTIVIDAD" : "ZONA DE AVANCE"}
+          ${esPrincipal ? "MAYOR ACTIVIDAD POR KM" : `RANKING #${idx + 1} POR KM`}
         </span><br>
-        <b>${etiqueta}</b><br>
+        <b>${puestoTexto}</b><br>
+        <small style="color: #333;">${cluster.cantidad} ${cluster.cantidad === 1 ? "informe" : "informes"} · ${cluster.kmsCubiertos} Km acum.</small><br>
         <small style="color: #555;">${resumenTareas}</small>
         ${resumenKms ? `<br><small style="color: #777;">Km: ${resumenKms}</small>` : ""}
       </div>
