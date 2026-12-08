@@ -16,7 +16,9 @@
 
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <style>
     :root {
@@ -238,6 +240,14 @@
       border: 1px solid #e9ecef;
       border-radius: 10px;
       padding: 10px 12px;
+    }
+
+    #mapaTramosAvance {
+      height: 360px;
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid #dee2e6;
+      z-index: 1;
     }
 
     @media (max-width: 575.98px) {
@@ -522,7 +532,7 @@
             <i class="bi bi-rulers text-primary me-1"></i> Porcentaje de Avance por Kilómetro por Tarea (Obra)
           </h6>
           <small class="text-muted">
-            Solo frente Obra · Longitud total de referencia: RN 16 = 211,200 km · RN 12 = 338,490 km.
+            Solo frente Obra · Longitud total de referencia: RN 16 = 211,200 km (0,000–211,200) · RN 12 = 335,490 km (871,200–1.206,690).
           </small>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
@@ -537,12 +547,46 @@
 
       <div id="contenedorAclaracionKm" class="bg-light border rounded-3 p-2 mb-2 d-none text-muted" style="font-size: 11px; line-height: 1.35;">
         <i class="bi bi-info-circle text-info me-1"></i>
-        <strong>Aclaración:</strong> Se agrupa por franjas de 1 km y se toma <code>max - min</code>; si no hay diferencia <code>min/max</code> (por ejemplo, un solo punto o día como <code>Km 0,500</code> con un bache de <code>20 m × 5 m</code>), se toma como parcial la longitud de la tarea en km (<code>largo_m / 1.000</code>), acumulando por empresa. El <strong>% Avance por km</strong> resulta de dividir los km cerrados acumulados sobre la longitud total de la ruta en km (<code>(Km cerrados / Total km ruta) × 100</code>, con <code>211,200 km</code> en RN 16 y <code>338,490 km</code> en RN 12); si coinciden varias empresas en el mismo ítem, se suman los km de cada una sobre el total de la ruta.
+        <strong>Aclaración:</strong> Se agrupa por franjas de 1 km y se toma <code>max - min</code>; si no hay diferencia <code>min/max</code> (por ejemplo, un solo punto o día como <code>Km 0,500</code> con un bache de <code>20 m × 5 m</code>), se toma como parcial la longitud de la tarea en km (<code>largo_m / 1.000</code>), acumulando por empresa. El <strong>% Avance por km</strong> resulta de dividir los km cerrados acumulados sobre la longitud total de la ruta en km (<code>(Km cerrados / Total km ruta) × 100</code>, con <code>211,200 km</code> en RN 16 y <code>335,490 km</code> en RN 12); si coinciden varias empresas en el mismo ítem, se suman los km de cada una sobre el total de la ruta.
       </div>
 
       <div id="contenedorAvanceKmTareas" class="table-responsive mt-2">
         <div class="text-muted small py-2">Sin datos para calcular avance por km.</div>
       </div>
+    </div>
+  </div>
+
+  <!-- Mapa de Tramos Totales (RN 12 / RN 16) y Avance según partes_diarios -->
+  <div class="card mb-4">
+    <div class="card-body p-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+          <h6 class="fw-bold text-dark m-0">
+            <i class="bi bi-map-fill text-primary me-1"></i> Mapa de Tramos y Avance por Km (Partes Diarios)
+          </h6>
+          <small class="text-muted">
+            Tramos base: <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">RN 12: Km 871,200 – 1.206,690</span>
+            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">RN 16: Km 0,000 – 211,200</span>
+          </small>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Tipo de mapa">
+            <button type="button" id="btnMapaCalles" class="btn btn-primary fw-semibold active">
+              <i class="bi bi-map"></i> Calles
+            </button>
+            <button type="button" id="btnMapaSatelital" class="btn btn-outline-primary fw-semibold">
+              <i class="bi bi-globe-americas"></i> Satelital
+            </button>
+          </div>
+
+          <button type="button" id="btnMapaAvance" class="btn btn-sm btn-outline-danger fw-semibold" title="Resaltar zonas de mayor actividad por Km según partes_diarios">
+            <i class="bi bi-activity"></i> Avance
+          </button>
+        </div>
+      </div>
+
+      <div id="mapaTramosAvance"></div>
     </div>
   </div>
 
@@ -726,10 +770,18 @@ const supabaseClient = supabase.createClient(
 
 const STORAGE_KEY_EDITANDO = "editandoParteDiario";
 const STORAGE_KEY_KPIS = "vial_report_kpis_puntuales_v2";
+const STORAGE_KEY_MAPA_TIPO_VISOR = "vialReportTipoMapaVisorPartes";
+const STORAGE_KEY_MAPA_AVANCE_VISOR = "vialReportAvanceMapaVisorPartes";
+
+// Rangos exactos de tramos a ejecutar por ruta
+const RANGOS_TRAMOS_PROYECTO = {
+  "12": [{ desdeKm: 871.200, hastaKm: 1206.690, label: "RN 12" }],
+  "16": [{ desdeKm: 0.000, hastaKm: 211.200, label: "RN 16" }]
+};
 
 // Longitudes de tramos de referencia (km)
-const LONGITUD_TRAMO_RN16 = 211.20; // Km 0,000 al Km 211,200
-const LONGITUD_TRAMO_RN12 = 1209.69 - 871.20; // Km 871,200 al Km 1.209,690 = 338,490 km
+const LONGITUD_TRAMO_RN16 = 211.200; // Km 0,000 al Km 211,200
+const LONGITUD_TRAMO_RN12 = 1206.690 - 871.200; // Km 871,200 al Km 1.206,690 = 335,490 km
 
 const KPIS_PUNTUALES_DEFAULT = [
   {
@@ -799,6 +851,15 @@ let organizacionUsuario = null;
 let todosLosPartes = [];
 let partesFiltrados = [];
 let modalDetalleInstancia = null;
+
+// Variables para mapa de tramos y avance en visor-partes
+let progresivasMapaCache = [];
+let mapaVisorInstancia = null;
+let capaVisorCalles = null;
+let capaVisorSatelital = null;
+let capaVisorTramos = null;
+let capaVisorAvance = null;
+let modoAvanceVisorActivo = false;
 
 function escapeHTML(str) {
   return String(str ?? "")
@@ -948,7 +1009,7 @@ function clasificarRutaTramo(rutaValor) {
     return {
       clave: "RN 12",
       longitudKm: LONGITUD_TRAMO_RN12,
-      descripcionTramo: "Km 871,200 – 1.209,690 (338,490 km)"
+      descripcionTramo: "Km 871,200 – 1.206,690 (335,490 km)"
     };
   }
   return {
@@ -956,6 +1017,13 @@ function clasificarRutaTramo(rutaValor) {
     longitudKm: LONGITUD_TRAMO_RN16,
     descripcionTramo: "Km 0,000 – 211,200 (211,200 km)"
   };
+}
+
+function extraerNumeroRutaCanonico(valor) {
+  const match = String(valor || "").match(/\d+/);
+  if (!match) return "";
+  const num = parseInt(match[0], 10);
+  return Number.isFinite(num) ? String(num) : "";
 }
 
 function parsearValorKmIndividual(seg, esRN16, esRN12) {
@@ -977,7 +1045,7 @@ function parsearValorKmIndividual(seg, esRN16, esRN12) {
       if (Number.isFinite(numDecimal)) {
         if (esRN16 && numDecimal <= 211.20) return numDecimal;
         const numMiles = Number(`${partesPunto[0]}${partesPunto[1]}`);
-        if (esRN12 && numMiles >= 871.20 && numMiles <= 1209.69) return numMiles;
+        if (esRN12 && numMiles >= 871.20 && numMiles <= 1206.69) return numMiles;
         return numDecimal;
       }
     }
@@ -997,9 +1065,9 @@ function parsearValorKmIndividual(seg, esRN16, esRN12) {
 
     if (esRN12 && entero >= 8712) {
       const km10 = entero / 10;
-      if (km10 >= 871.20 && km10 <= 1209.69) return km10;
+      if (km10 >= 871.20 && km10 <= 1206.69) return km10;
       const km100 = entero / 100;
-      if (km100 >= 871.20 && km100 <= 1209.69) return km100;
+      if (km100 >= 871.20 && km100 <= 1206.69) return km100;
     }
 
     return entero;
@@ -1088,6 +1156,379 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 
   return formatearSegmento(textoOriginal);
 }
+
+// =========================================================
+// 🗺️ MAPA DE TRAMOS (RN 12 / RN 16) + AVANCE (partes_diarios)
+// =========================================================
+async function cargarProgresivasParaMapa() {
+  if (progresivasMapaCache.length > 0) return progresivasMapaCache;
+
+  let acumulados = [];
+  const tamanoPagina = 1000;
+  let desde = 0;
+
+  try {
+    while (true) {
+      const { data, error } = await supabaseClient
+        .from("progresivas")
+        .select("id, ruta, progresiva, distrito, latitud, longitud")
+        .range(desde, desde + tamanoPagina - 1);
+
+      if (error || !data || data.length === 0) break;
+      acumulados = acumulados.concat(data);
+      if (data.length < tamanoPagina) break;
+      desde += tamanoPagina;
+    }
+  } catch (e) {
+    console.warn("No se pudieron cargar progresivas para el mapa:", e);
+  }
+
+  progresivasMapaCache = acumulados;
+  return progresivasMapaCache;
+}
+
+function obtenerProgresivasTramo(rutaCanon, desdeKm, hastaKm) {
+  const minK = Math.min(Number(desdeKm), Number(hastaKm));
+  const maxK = Math.max(Number(desdeKm), Number(hastaKm));
+
+  return (progresivasMapaCache || [])
+    .map((p) => {
+      const distNorm = String(p.distrito || "").toUpperCase();
+      return {
+        rutaCanon: extraerNumeroRutaCanonico(p.ruta),
+        progNum: Number(p.progresiva),
+        latNum: Number(p.latitud),
+        lonNum: Number(p.longitud),
+        esBA: distNorm.includes("BUENOS AIRES")
+      };
+    })
+    .filter((p) =>
+      p.rutaCanon === rutaCanon &&
+      !p.esBA &&
+      Number.isFinite(p.progNum) &&
+      Number.isFinite(p.latNum) &&
+      Number.isFinite(p.lonNum) &&
+      p.progNum >= minK &&
+      p.progNum <= maxK
+    )
+    .sort((a, b) => a.progNum - b.progNum);
+}
+
+function buscarCoordPorRutaYKmVisor(rutaCanon, kmObjetivo) {
+  if (!Number.isFinite(kmObjetivo)) return null;
+  const lista = obtenerProgresivasTramo(rutaCanon, -99999, 99999);
+  if (!lista.length) return null;
+
+  let mejor = null;
+  let menorDiff = Infinity;
+  for (const item of lista) {
+    const diff = Math.abs(item.progNum - kmObjetivo);
+    if (diff < menorDiff) {
+      menorDiff = diff;
+      mejor = item;
+    }
+  }
+  return mejor ? [mejor.latNum, mejor.lonNum] : null;
+}
+
+function renderizarTramosBaseVisor() {
+  if (!capaVisorTramos || !mapaVisorInstancia) return;
+  capaVisorTramos.clearLayers();
+
+  const allCoords = [];
+
+  Object.entries(RANGOS_TRAMOS_PROYECTO).forEach(([rutaCanon, tramos]) => {
+    const color = rutaCanon === "12" ? "#0d6efd" : "#198754";
+    (tramos || []).forEach((tramo) => {
+      const minK = Math.min(Number(tramo.desdeKm), Number(tramo.hastaKm));
+      const maxK = Math.max(Number(tramo.desdeKm), Number(tramo.hastaKm));
+      const pts = obtenerProgresivasTramo(rutaCanon, minK, maxK);
+      const coords = pts.map((p) => [p.latNum, p.lonNum]);
+
+      if (coords.length >= 2) {
+        capaVisorTramos.addLayer(
+          L.polyline(coords, {
+            color,
+            weight: 5,
+            opacity: 0.88
+          }).bindPopup(
+            `<b>RN N° ${escapeHTML(rutaCanon)}</b><br>` +
+            `Tramo a ejecutar: <b>Km ${escapeHTML(fmtKm3(minK))} – ${escapeHTML(fmtKm3(maxK))}</b>`
+          )
+        );
+        allCoords.push(...coords);
+      }
+
+      const ptIni = coords[0] || buscarCoordPorRutaYKmVisor(rutaCanon, minK);
+      const ptFin = coords[coords.length - 1] || buscarCoordPorRutaYKmVisor(rutaCanon, maxK);
+
+      if (ptIni) {
+        capaVisorTramos.addLayer(
+          L.circleMarker(ptIni, {
+            radius: 6,
+            color: "#fff",
+            weight: 2,
+            fillColor: color,
+            fillOpacity: 1
+          }).bindPopup(`<b>RN N° ${escapeHTML(rutaCanon)}</b> · Inicio: Km ${escapeHTML(fmtKm3(minK))}`)
+        );
+        allCoords.push(ptIni);
+      }
+
+      if (ptFin) {
+        capaVisorTramos.addLayer(
+          L.circleMarker(ptFin, {
+            radius: 6,
+            color: "#fff",
+            weight: 2,
+            fillColor: color,
+            fillOpacity: 1
+          }).bindPopup(`<b>RN N° ${escapeHTML(rutaCanon)}</b> · Fin: Km ${escapeHTML(fmtKm3(maxK))}`)
+        );
+        allCoords.push(ptFin);
+      }
+    });
+  });
+
+  if (allCoords.length > 0 && !modoAvanceVisorActivo) {
+    mapaVisorInstancia.fitBounds(allCoords, { padding: [30, 30], maxZoom: 13 });
+  }
+}
+
+function renderizarAvanceSobreMapaVisor(listaPartes) {
+  if (!capaVisorAvance || !mapaVisorInstancia) return;
+  capaVisorAvance.clearLayers();
+  if (!modoAvanceVisorActivo) return;
+
+  const puntos = [];
+  for (const p of listaPartes || []) {
+    const numsKm = extraerKmNumericosDeParte(p);
+    if (!numsKm.length) continue;
+
+    const minKm = Math.min(...numsKm);
+    const maxKm = Math.max(...numsKm);
+    const centroKm = (minKm + maxKm) / 2;
+    const spanKm = Math.max(0.25, maxKm - minKm);
+
+    const rutaCanon = extraerNumeroRutaCanonico(p.ruta || p.subtramo || "") || (centroKm >= 850 ? "12" : "16");
+    const tramosRuta = RANGOS_TRAMOS_PROYECTO[rutaCanon] || [];
+    const dentroTramo = tramosRuta.some((t) => {
+      const minT = Math.min(Number(t.desdeKm), Number(t.hastaKm));
+      const maxT = Math.max(Number(t.desdeKm), Number(t.hastaKm));
+      return maxKm >= minT && minKm <= maxT;
+    });
+    if (tramosRuta.length > 0 && !dentroTramo) continue;
+
+    let lat = Number(p.latitud);
+    let lon = Number(p.longitud);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      const coord = buscarCoordPorRutaYKmVisor(rutaCanon, centroKm);
+      if (!coord) continue;
+      lat = coord[0];
+      lon = coord[1];
+    }
+
+    const cantItem = extraerCantidadYUnidadParte(p);
+    const pesoCant = cantItem && cantItem.valor > 0 ? Math.min(15, Math.log10(cantItem.valor + 1) * 5) : 0;
+
+    puntos.push({
+      lat,
+      lon,
+      rutaCanon,
+      minKm,
+      maxKm,
+      centroKm,
+      spanKm,
+      pesoCant,
+      kmTxt: formatearKmParaTabla(p.km, p.ruta),
+      tarea: (p.tarea || "").trim()
+    });
+  }
+
+  if (!puntos.length) return;
+
+  const visitados = new Set();
+  const clusters = [];
+
+  for (let i = 0; i < puntos.length; i++) {
+    if (visitados.has(i)) continue;
+    visitados.add(i);
+    const grupo = [puntos[i]];
+    let expandido = true;
+
+    while (expandido) {
+      expandido = false;
+      for (let j = 0; j < puntos.length; j++) {
+        if (visitados.has(j)) continue;
+        const cand = puntos[j];
+        const pertenece = grupo.some((m) =>
+          m.rutaCanon === cand.rutaCanon &&
+          (Math.abs(m.centroKm - cand.centroKm) <= 3.5 || Math.hypot(m.lat - cand.lat, m.lon - cand.lon) <= 0.035)
+        );
+        if (pertenece) {
+          visitados.add(j);
+          grupo.push(cand);
+          expandido = true;
+        }
+      }
+    }
+
+    const centroLat = grupo.reduce((acc, g) => acc + g.lat, 0) / grupo.length;
+    const centroLon = grupo.reduce((acc, g) => acc + g.lon, 0) / grupo.length;
+    const minKmC = Math.min(...grupo.map((g) => g.minKm));
+    const maxKmC = Math.max(...grupo.map((g) => g.maxKm));
+    const kmsAcum = grupo.reduce((acc, g) => acc + g.spanKm, 0);
+    const pesoCantTotal = grupo.reduce((acc, g) => acc + g.pesoCant, 0);
+    const score = (grupo.length * 10) + (kmsAcum * 2.5) + Math.max(0.5, maxKmC - minKmC) + pesoCantTotal;
+
+    let radioMetros = 750;
+    for (const g of grupo) {
+      const d = mapaVisorInstancia.distance([centroLat, centroLon], [g.lat, g.lon]) + 650;
+      if (d > radioMetros) radioMetros = d;
+    }
+
+    const kmsLista = [...new Set(grupo.map((g) => g.kmTxt).filter((k) => k && k !== "—"))].slice(0, 4);
+    const tareasLista = [...new Set(grupo.map((g) => g.tarea).filter(Boolean))].slice(0, 2);
+
+    clusters.push({
+      lat: centroLat,
+      lon: centroLon,
+      rutaCanon: grupo[0].rutaCanon,
+      cantidad: grupo.length,
+      minKmC,
+      maxKmC,
+      kmsAcum,
+      score,
+      radioMetros: Math.min(3200, Math.max(750, radioMetros)),
+      kmsLista,
+      tareasLista
+    });
+  }
+
+  clusters.sort((a, b) => b.score - a.score);
+
+  const boundsAvance = [];
+  clusters.slice(0, 5).forEach((c, idx) => {
+    const esTop1 = idx === 0;
+    const esTop2 = idx === 1;
+    const color = esTop1 ? "#dc3545" : (esTop2 ? "#fd7e14" : "#0dcaf0");
+
+    const circulo = L.circle([c.lat, c.lon], {
+      radius: c.radioMetros,
+      color,
+      weight: esTop1 ? 3 : 2,
+      fillColor: color,
+      fillOpacity: esTop1 ? 0.25 : (esTop2 ? 0.17 : 0.11),
+      dashArray: esTop1 ? null : "5, 5"
+    });
+
+    const rangoTxt = Math.abs(c.maxKmC - c.minKmC) < 0.005
+      ? `Km ${fmtKm3(c.minKmC)}`
+      : `Km ${fmtKm3(c.minKmC)} – ${fmtKm3(c.maxKmC)}`;
+
+    circulo.bindPopup(`
+      <div style="text-align:center;max-width:230px;font-family:sans-serif;">
+        <span class="badge ${esTop1 ? "bg-danger" : (esTop2 ? "bg-warning text-dark" : "bg-info text-dark")} mb-1">
+          ${esTop1 ? "MAYOR ACTIVIDAD POR KM" : `RANKING #${idx + 1} POR KM`}
+        </span><br>
+        <b>RN N° ${escapeHTML(c.rutaCanon)} · ${escapeHTML(rangoTxt)}</b><br>
+        <small style="color:#333;">${c.cantidad} parte(s) · ${escapeHTML(fmtKm3(c.kmsAcum))} km acum.</small>
+        ${c.tareasLista.length ? `<br><small style="color:#555;">${escapeHTML(c.tareasLista.join(" · "))}</small>` : ""}
+        ${c.kmsLista.length ? `<br><small style="color:#777;">Km: ${escapeHTML(c.kmsLista.join(", "))}</small>` : ""}
+      </div>
+    `);
+
+    capaVisorAvance.addLayer(circulo);
+    boundsAvance.push([c.lat, c.lon]);
+  });
+
+  if (boundsAvance.length > 0) {
+    mapaVisorInstancia.fitBounds(boundsAvance, { padding: [35, 35], maxZoom: 14 });
+  }
+}
+
+function aplicarTipoMapaVisor(tipo) {
+  if (!mapaVisorInstancia || !capaVisorCalles || !capaVisorSatelital) return;
+  const esSat = tipo === "satelital";
+  const btnCalles = document.getElementById("btnMapaCalles");
+  const btnSat = document.getElementById("btnMapaSatelital");
+
+  if (esSat) {
+    if (mapaVisorInstancia.hasLayer(capaVisorCalles)) mapaVisorInstancia.removeLayer(capaVisorCalles);
+    if (!mapaVisorInstancia.hasLayer(capaVisorSatelital)) mapaVisorInstancia.addLayer(capaVisorSatelital);
+    btnSat?.classList.remove("btn-outline-primary");
+    btnSat?.classList.add("btn-primary", "active");
+    btnCalles?.classList.remove("btn-primary", "active");
+    btnCalles?.classList.add("btn-outline-primary");
+  } else {
+    if (mapaVisorInstancia.hasLayer(capaVisorSatelital)) mapaVisorInstancia.removeLayer(capaVisorSatelital);
+    if (!mapaVisorInstancia.hasLayer(capaVisorCalles)) mapaVisorInstancia.addLayer(capaVisorCalles);
+    btnCalles?.classList.remove("btn-outline-primary");
+    btnCalles?.classList.add("btn-primary", "active");
+    btnSat?.classList.remove("btn-primary", "active");
+    btnSat?.classList.add("btn-outline-primary");
+  }
+
+  localStorage.setItem(STORAGE_KEY_MAPA_TIPO_VISOR, esSat ? "satelital" : "calles");
+}
+
+function aplicarEstadoBotonAvanceVisor() {
+  const btn = document.getElementById("btnMapaAvance");
+  if (!btn) return;
+  if (modoAvanceVisorActivo) {
+    btn.classList.remove("btn-outline-danger");
+    btn.classList.add("btn-danger", "active");
+  } else {
+    btn.classList.remove("btn-danger", "active");
+    btn.classList.add("btn-outline-danger");
+  }
+}
+
+async function actualizarMapaTramosYAvance(listaPartes) {
+  const el = document.getElementById("mapaTramosAvance");
+  if (!el) return;
+
+  if (!mapaVisorInstancia) {
+    mapaVisorInstancia = L.map("mapaTramosAvance", { preferCanvas: true }).setView([-27.4692, -58.8341], 8);
+    capaVisorCalles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© OpenStreetMap contributors",
+      updateWhenIdle: true,
+      keepBuffer: 1
+    });
+    capaVisorSatelital = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "Tiles © Esri",
+      maxZoom: 19,
+      updateWhenIdle: true,
+      keepBuffer: 1
+    });
+    capaVisorTramos = L.layerGroup().addTo(mapaVisorInstancia);
+    capaVisorAvance = L.layerGroup().addTo(mapaVisorInstancia);
+
+    aplicarTipoMapaVisor(localStorage.getItem(STORAGE_KEY_MAPA_TIPO_VISOR) || "calles");
+    modoAvanceVisorActivo = localStorage.getItem(STORAGE_KEY_MAPA_AVANCE_VISOR) === "true";
+    aplicarEstadoBotonAvanceVisor();
+  }
+
+  await cargarProgresivasParaMapa();
+  renderizarTramosBaseVisor();
+  renderizarAvanceSobreMapaVisor(listaPartes);
+  mapaVisorInstancia.invalidateSize();
+}
+
+document.getElementById("btnMapaCalles")?.addEventListener("click", () => {
+  aplicarTipoMapaVisor("calles");
+});
+
+document.getElementById("btnMapaSatelital")?.addEventListener("click", () => {
+  aplicarTipoMapaVisor("satelital");
+});
+
+document.getElementById("btnMapaAvance")?.addEventListener("click", async () => {
+  modoAvanceVisorActivo = !modoAvanceVisorActivo;
+  localStorage.setItem(STORAGE_KEY_MAPA_AVANCE_VISOR, String(modoAvanceVisorActivo));
+  aplicarEstadoBotonAvanceVisor();
+  await actualizarMapaTramosYAvance(partesFiltrados);
+});
 
 function badgeEstado(estado) {
   const e = (estado || "").trim();
@@ -1395,12 +1836,6 @@ function ejecutarConsultaKm() {
   `;
 }
 
-/**
- * Calcula los km por franjas de 1 km [k, k+1) para una empresa:
- * - Si hay amplitud (max - min > 0) en la franja, toma max - min.
- * - Si no hay diferencia min/max (por ejemplo, un solo punto o día como Km 0,500
- *   con un bache de 20 m x 5 m), toma la longitud de la tarea (largo_m / 1000).
- */
 function calcularKmPorFranjasDe1Km(empAcc) {
   const franjasMap = new Map();
   const todosLosKm = [];
@@ -2350,6 +2785,7 @@ function aplicarFiltros() {
   renderAvanceKmPorTarea(partesFiltrados);
   renderTabla(partesFiltrados);
   renderTarjetas(partesFiltrados);
+  actualizarMapaTramosYAvance(partesFiltrados);
 }
 
 function poblarSelectFiltro(selectId, valores) {
