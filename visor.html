@@ -403,6 +403,7 @@ let contextoOrganizacionCache = null;
 let sesionCache = null;
 let ultimosRegistrosFiltrados = [];
 let limiteActualVisible = LIMITE_INICIAL;
+let cacheProgresivasPorRuta = new Map();
 
 function obtenerModalWhatsApp() {
   const el = document.getElementById("modalCompartirWhatsApp");
@@ -493,6 +494,153 @@ function parsearNumeroKm(valor) {
   if (!match) return NaN;
   const num = parseFloat(match[0]);
   return Number.isFinite(num) ? num : NaN;
+}
+
+function extraerValoresProgresivaKm(kmValor) {
+  if (kmValor == null) return [];
+  const texto = String(kmValor).trim();
+  if (!texto) return [];
+
+  const partes = texto.split(/\s*(?:-|–|—|a|hasta)\s*/i);
+  const nums = [];
+
+  for (const parte of partes) {
+    const n = parsearNumeroKm(parte);
+    if (!Number.isNaN(n)) {
+      nums.push(n);
+    }
+  }
+
+  if (nums.length > 0) return nums;
+
+  const unico = parsearNumeroKm(texto);
+  return Number.isNaN(unico) ? [] : [unico];
+}
+
+function normalizarClaveRuta(ruta) {
+  return String(ruta || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
+}
+
+async function obtenerProgresivasCandidatas(ruta) {
+  const claveRuta = normalizarClaveRuta(ruta) || "__SIN_RUTA__";
+  if (cacheProgresivasPorRuta.has(claveRuta)) {
+    return cacheProgresivasPorRuta.get(claveRuta);
+  }
+
+  let query = supabaseClient
+    .from("progresivas")
+    .select("id, ruta, progresiva, distrito, latitud, longitud")
+    .not("latitud", "is", null)
+    .not("longitud", "is", null);
+
+  if (ruta && String(ruta).trim()) {
+    query = query.ilike("ruta", String(ruta).trim());
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.warn("Error consultando tabla progresivas:", error);
+    cacheProgresivasPorRuta.set(claveRuta, []);
+    return [];
+  }
+
+  const filasValidas = (data || [])
+    .map(item => ({
+      ...item,
+      progresivaNum: Number(item.progresiva),
+      latNum: Number(item.latitud),
+      lonNum: Number(item.longitud)
+    }))
+    .filter(item =>
+      Number.isFinite(item.progresivaNum) &&
+      Number.isFinite(item.latNum) &&
+      Number.isFinite(item.lonNum)
+    );
+
+  cacheProgresivasPorRuta.set(claveRuta, filasValidas);
+  return filasValidas;
+}
+
+function buscarMasCercanaAProgresiva(filas, objetivoKm) {
+  if (!Array.isArray(filas) || filas.length === 0 || !Number.isFinite(objetivoKm)) {
+    return null;
+  }
+
+  let mejor = null;
+  let menorDistancia = Infinity;
+
+  for (const fila of filas) {
+    const dist = Math.abs(fila.progresivaNum - objetivoKm);
+    if (dist < menorDistancia) {
+      menorDistancia = dist;
+      mejor = fila;
+    }
+  }
+
+  return mejor ? { fila: mejor, distancia: menorDistancia } : null;
+}
+
+async function resolverCoordenadasParaMapa(registro) {
+  const tieneLat = registro.latitud != null && registro.latitud !== "" && !Number.isNaN(Number(registro.latitud));
+  const tieneLon = registro.longitud != null && registro.longitud !== "" && !Number.isNaN(Number(registro.longitud));
+
+  if (tieneLat && tieneLon) {
+    return {
+      lat: Number(registro.latitud),
+      lon: Number(registro.longitud),
+      origen: "gps"
+    };
+  }
+
+  const valoresKm = extraerValoresProgresivaKm(registro.km);
+  if (valoresKm.length === 0) return null;
+
+  let filas = await obtenerProgresivasCandidatas(registro.ruta);
+  if (filas.length === 0 && registro.ruta) {
+    filas = await obtenerProgresivasCandidatas("");
+  }
+  if (filas.length === 0) return null;
+
+  if (valoresKm.length >= 2) {
+    const inicio = buscarMasCercanaAProgresiva(filas, valoresKm[0]);
+    const fin = buscarMasCercanaAProgresiva(filas, valoresKm[1]);
+
+    if (inicio && fin) {
+      return {
+        lat: (inicio.fila.latNum + fin.fila.latNum) / 2,
+        lon: (inicio.fila.lonNum + fin.fila.lonNum) / 2,
+        origen: "progresiva",
+        progresivaTexto: `${inicio.fila.progresivaNum} – ${fin.fila.progresivaNum}`,
+        distrito: inicio.fila.distrito || fin.fila.distrito || ""
+      };
+    }
+
+    const unicoValido = inicio || fin;
+    if (unicoValido) {
+      return {
+        lat: unicoValido.fila.latNum,
+        lon: unicoValido.fila.lonNum,
+        origen: "progresiva",
+        progresivaTexto: `${unicoValido.fila.progresivaNum}`,
+        distrito: unicoValido.fila.distrito || ""
+      };
+    }
+    return null;
+  }
+
+  const encontrada = buscarMasCercanaAProgresiva(filas, valoresKm[0]);
+  if (!encontrada) return null;
+
+  return {
+    lat: encontrada.fila.latNum,
+    lon: encontrada.fila.lonNum,
+    origen: "progresiva",
+    progresivaTexto: `${encontrada.fila.progresivaNum}`,
+    distrito: encontrada.fila.distrito || ""
+  };
 }
 
 function coincideFiltroKm(kmRegistro, filtroKmTexto) {
@@ -708,7 +856,7 @@ async function cargar(resetearLimite = true) {
 
   ultimosRegistrosFiltrados = visibles;
   renderInformes(visibles, hayMasRegistros);
-  actualizarMapaVisor(visibles);
+  await actualizarMapaVisor(visibles);
 }
 
 async function cargarMasRegistros() {
@@ -716,57 +864,63 @@ async function cargarMasRegistros() {
   await cargar(false);
 }
 
-// 🗺️ ACTUALIZAR PINES DEL MAPA
-function actualizarMapaVisor(data) {
+// 🗺️ ACTUALIZAR PINES DEL MAPA (GPS directo o resuelto por tabla "progresivas")
+async function actualizarMapaVisor(data) {
   capaMarcadores.clearLayers();
   const bounds = [];
   const mostrarMinifotos = document.getElementById("chkFotosMapa")?.checked ?? true;
 
   if (!data || data.length === 0) return;
 
-  data.forEach(r => {
-    if (r.latitud != null && r.longitud != null && !Number.isNaN(Number(r.latitud)) && !Number.isNaN(Number(r.longitud))) {
-      const lat = Number(r.latitud);
-      const lon = Number(r.longitud);
-      const miniaturaUrl = Array.isArray(r.imagenes) && r.imagenes.length > 0 ? r.imagenes[0] : null;
+  for (const r of data) {
+    const coords = await resolverCoordenadasParaMapa(r);
+    if (!coords) continue;
 
-      let marker;
-      if (mostrarMinifotos && miniaturaUrl) {
-        const iconoMini = L.divIcon({
-          className: "",
-          html: `<div class="minipin-container"><img src="${miniaturaUrl}" class="minipin-img" loading="lazy"></div>`,
-          iconSize: [42, 42],
-          iconAnchor: [21, 21]
-        });
-        marker = L.marker([lat, lon], { icon: iconoMini });
-      } else {
-        marker = L.circleMarker([lat, lon], {
-          radius: 7,
-          fillColor: "#0d6efd",
-          color: "#ffffff",
-          weight: 2,
-          fillOpacity: 0.9
-        });
-      }
+    const { lat, lon, origen, progresivaTexto, distrito } = coords;
+    const miniaturaUrl = Array.isArray(r.imagenes) && r.imagenes.length > 0 ? r.imagenes[0] : null;
+    const esPorProgresiva = origen === "progresiva";
 
-      const imgPopup = miniaturaUrl
-        ? `<img src="${miniaturaUrl}" loading="lazy" style="width: 150px; height: 100px; object-fit: cover; border-radius: 6px; margin-top: 4px; border: 1px solid #ddd;">`
-        : "";
-
-      const contenidoPopup = `
-        <div style="text-align: center; max-width: 180px; font-family: sans-serif;">
-          <b style="color: #0d6efd;">${r.ruta || ""} - Km ${r.km || ""}</b><br>
-          <small style="color: #666;">${r.tarea || ""}</small><br>
-          <span class="badge bg-secondary mb-1" style="font-size: 10px;">${r.fecha || ""}</span><br>
-          ${imgPopup}
-        </div>
-      `;
-
-      marker.bindPopup(contenidoPopup);
-      capaMarcadores.addLayer(marker);
-      bounds.push([lat, lon]);
+    let marker;
+    if (mostrarMinifotos && miniaturaUrl) {
+      const iconoMini = L.divIcon({
+        className: "",
+        html: `<div class="minipin-container" style="${esPorProgresiva ? "border: 2px solid #fd7e14;" : ""}"><img src="${miniaturaUrl}" class="minipin-img" loading="lazy"></div>`,
+        iconSize: [42, 42],
+        iconAnchor: [21, 21]
+      });
+      marker = L.marker([lat, lon], { icon: iconoMini });
+    } else {
+      marker = L.circleMarker([lat, lon], {
+        radius: 7,
+        fillColor: esPorProgresiva ? "#fd7e14" : "#0d6efd",
+        color: "#ffffff",
+        weight: 2,
+        fillOpacity: 0.9
+      });
     }
-  });
+
+    const imgPopup = miniaturaUrl
+      ? `<img src="${miniaturaUrl}" loading="lazy" style="width: 150px; height: 100px; object-fit: cover; border-radius: 6px; margin-top: 4px; border: 1px solid #ddd;">`
+      : "";
+
+    const badgeUbicacion = esPorProgresiva
+      ? `<span class="badge bg-warning text-dark mb-1" style="font-size: 10px;">Prog. ${progresivaTexto}${distrito ? ` · ${distrito}` : ""}</span><br>`
+      : `<span class="badge bg-success mb-1" style="font-size: 10px;">GPS</span><br>`;
+
+    const contenidoPopup = `
+      <div style="text-align: center; max-width: 185px; font-family: sans-serif;">
+        <b style="color: ${esPorProgresiva ? "#d96b00" : "#0d6efd"};">${r.ruta || ""} - Km ${r.km || ""}</b><br>
+        <small style="color: #666;">${r.tarea || ""}</small><br>
+        <span class="badge bg-secondary mb-1" style="font-size: 10px;">${r.fecha || ""}</span>
+        ${badgeUbicacion}
+        ${imgPopup}
+      </div>
+    `;
+
+    marker.bindPopup(contenidoPopup);
+    capaMarcadores.addLayer(marker);
+    bounds.push([lat, lon]);
+  }
 
   if (bounds.length > 0) {
     mapaVisor.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
@@ -819,7 +973,9 @@ function renderInformes(data, hayMasRegistros = false) {
 
     const coordsBadge = (r.latitud && r.longitud)
       ? `<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 ms-2"><i class="bi bi-geo-alt-fill"></i> Con GPS</span>`
-      : `<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-2 py-1 ms-2">Sin GPS</span>`;
+      : (r.km
+          ? `<span class="badge bg-warning bg-opacity-15 text-dark border border-warning border-opacity-50 rounded-pill px-2 py-1 ms-2"><i class="bi bi-signpost-2"></i> Por Km/Prog.</span>`
+          : `<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-2 py-1 ms-2">Sin GPS</span>`);
 
     const card = document.createElement("div");
     card.className = "card shadow-sm mb-4";
@@ -1173,7 +1329,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const colLeftValX = 31;
   const colLeftMaxWidth = colRightX - colLeftValX - 4;
   const colRightMaxWidth = marginX + contentWidth - colRightValX - 2;
-  const lineStep = 4.8;
+  const lineStep = 4.6;
 
   doc.setDrawColor(150);
   doc.setLineWidth(0.3);
@@ -1218,7 +1374,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   doc.text(tituloLines, 128, tituloStartY, { align: "center" });
   doc.setTextColor(0, 0, 0);
 
-  y += 28;
+  y += 27.5;
 
   doc.setFontSize(9.5);
   const tareaLines = doc.splitTextToSize(String(r.tarea || "-"), colLeftMaxWidth);
@@ -1231,21 +1387,21 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const row3Height = Math.max(lineStep, tareaLines.length * lineStep);
   const row4Height = Math.max(lineStep, lineStep);
 
-  const camposBaseHeight = 10 + row1Height + row2Height + row3Height + row4Height + 3;
-  const obsBlockHeight = mostrarObservacion ? (7 + obsLines.length * 4.5 + 6.5) : 0;
+  const camposBaseHeight = 9.5 + row1Height + row2Height + row3Height + row4Height + 2.5;
+  const obsBlockHeight = mostrarObservacion ? (6.5 + obsLines.length * 4.3 + 5.5) : 0;
   const datosBoxHeight = camposBaseHeight + obsBlockHeight;
 
   doc.setDrawColor(175);
   doc.rect(marginX, y, contentWidth, datosBoxHeight);
 
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.5, "FD");
+  doc.rect(marginX, y, contentWidth, 7.2, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.2);
+  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.0);
 
-  let curY = y + 12;
+  let curY = y + 11.5;
   doc.setFontSize(9.5);
 
   const dibujarCampo = (etiqueta, valor, xLabel, xVal, maxW, yPos) => {
@@ -1273,54 +1429,73 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   curY += row4Height;
 
   if (mostrarObservacion) {
-    curY += 2;
+    curY += 1.5;
     doc.setFont(undefined, "bold");
     doc.text("Observación:", marginX + 3, curY);
-    curY += 4.5;
+    curY += 4.3;
 
-    const obsBoxHeight = obsLines.length * 4.5 + 5;
+    const obsBoxHeight = obsLines.length * 4.3 + 4.5;
     doc.setDrawColor(205);
-    doc.rect(marginX + 3, curY - 2.5, contentWidth - 6, obsBoxHeight);
+    doc.rect(marginX + 3, curY - 2.3, contentWidth - 6, obsBoxHeight);
 
     doc.setFont(undefined, "normal");
-    doc.text(obsLines, marginX + 5, curY + 1.2);
+    doc.text(obsLines, marginX + 5, curY + 1.0);
   }
 
-  y += datosBoxHeight + 5;
+  y += datosBoxHeight + 4.5;
 
   doc.setDrawColor(175);
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.5, "FD");
+  doc.rect(marginX, y, contentWidth, 7.2, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.2);
+  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.0);
 
-  y += 10.5;
+  y += 9.8;
 
   const imagenes = Array.isArray(r.imagenes) ? r.imagenes.filter(Boolean) : [];
   const totalFotos = imagenes.length;
   if (totalFotos === 0) return;
 
-  const footerReserve = 12;
+  const footerReserve = 10;
   const availableHeight = 290 - footerReserve - y;
-  const gap = 5;
+  const gap = 4;
 
   let boxWidth = (contentWidth - gap) / 2;
   let boxHeight = 68;
   let rowStep = boxHeight + gap;
   let singleCentered = false;
 
+  const orientaciones = imagenes.map((u) => {
+    const el = document.querySelector(`img[src="${CSS.escape(u)}"]`);
+    if (el && el.naturalWidth && el.naturalHeight) {
+      return el.naturalHeight > el.naturalWidth * 1.15 ? "vertical" : "horizontal";
+    }
+    return "horizontal";
+  });
+  const mayoriaVertical = orientaciones.filter((o) => o === "vertical").length > totalFotos / 2;
+
   if (totalFotos === 1) {
     singleCentered = true;
-    boxWidth = contentWidth * 0.85;
-    boxHeight = Math.min(115, Math.max(70, availableHeight - 4));
+    if (mayoriaVertical) {
+      boxHeight = Math.min(125, Math.max(85, availableHeight - 4));
+      boxWidth = Math.min(contentWidth * 0.65, boxHeight * 0.78);
+    } else {
+      boxWidth = contentWidth * 0.92;
+      boxHeight = Math.min(125, Math.max(75, availableHeight - 4));
+    }
     rowStep = boxHeight + gap;
   } else if (totalFotos === 2) {
-    boxHeight = Math.min(82, Math.max(55, availableHeight - 4));
+    boxHeight = Math.min(92, Math.max(62, availableHeight - 4));
+    if (mayoriaVertical) {
+      boxWidth = Math.min((contentWidth - gap) / 2, boxHeight * 0.85);
+    }
     rowStep = boxHeight + gap;
   } else {
-    boxHeight = Math.min(68, Math.max(48, Math.floor((availableHeight - gap) / 2)));
+    boxHeight = mayoriaVertical
+      ? Math.min(82, Math.max(62, Math.floor((availableHeight - gap) / 2)))
+      : Math.min(76, Math.max(54, Math.floor((availableHeight - gap) / 2)));
     rowStep = boxHeight + gap;
   }
 
@@ -1583,7 +1758,7 @@ async function eliminarInforme(id) {
 
     ultimosRegistrosFiltrados = ultimosRegistrosFiltrados.filter(r => String(r.id) !== String(id));
     if (cardEl) cardEl.remove();
-    actualizarMapaVisor(ultimosRegistrosFiltrados);
+    await actualizarMapaVisor(ultimosRegistrosFiltrados);
     actualizarBarraFlotante();
 
     if (ultimosRegistrosFiltrados.length === 0) {
