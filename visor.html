@@ -1173,7 +1173,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const colLeftValX = 31;
   const colLeftMaxWidth = colRightX - colLeftValX - 4;
   const colRightMaxWidth = marginX + contentWidth - colRightValX - 2;
-  const lineStep = 4.8;
+  const lineStep = 4.6;
 
   doc.setDrawColor(150);
   doc.setLineWidth(0.3);
@@ -1218,7 +1218,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   doc.text(tituloLines, 128, tituloStartY, { align: "center" });
   doc.setTextColor(0, 0, 0);
 
-  y += 28;
+  y += 27.5;
 
   doc.setFontSize(9.5);
   const tareaLines = doc.splitTextToSize(String(r.tarea || "-"), colLeftMaxWidth);
@@ -1231,21 +1231,21 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const row3Height = Math.max(lineStep, tareaLines.length * lineStep);
   const row4Height = Math.max(lineStep, lineStep);
 
-  const camposBaseHeight = 10 + row1Height + row2Height + row3Height + row4Height + 3;
-  const obsBlockHeight = mostrarObservacion ? (7 + obsLines.length * 4.5 + 6.5) : 0;
+  const camposBaseHeight = 9.5 + row1Height + row2Height + row3Height + row4Height + 2.5;
+  const obsBlockHeight = mostrarObservacion ? (6.5 + obsLines.length * 4.3 + 5.5) : 0;
   const datosBoxHeight = camposBaseHeight + obsBlockHeight;
 
   doc.setDrawColor(175);
   doc.rect(marginX, y, contentWidth, datosBoxHeight);
 
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.5, "FD");
+  doc.rect(marginX, y, contentWidth, 7.2, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.2);
+  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.0);
 
-  let curY = y + 12;
+  let curY = y + 11.5;
   doc.setFontSize(9.5);
 
   const dibujarCampo = (etiqueta, valor, xLabel, xVal, maxW, yPos) => {
@@ -1273,54 +1273,73 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   curY += row4Height;
 
   if (mostrarObservacion) {
-    curY += 2;
+    curY += 1.5;
     doc.setFont(undefined, "bold");
     doc.text("Observación:", marginX + 3, curY);
-    curY += 4.5;
+    curY += 4.3;
 
-    const obsBoxHeight = obsLines.length * 4.5 + 5;
+    const obsBoxHeight = obsLines.length * 4.3 + 4.5;
     doc.setDrawColor(205);
-    doc.rect(marginX + 3, curY - 2.5, contentWidth - 6, obsBoxHeight);
+    doc.rect(marginX + 3, curY - 2.3, contentWidth - 6, obsBoxHeight);
 
     doc.setFont(undefined, "normal");
-    doc.text(obsLines, marginX + 5, curY + 1.2);
+    doc.text(obsLines, marginX + 5, curY + 1.0);
   }
 
-  y += datosBoxHeight + 5;
+  y += datosBoxHeight + 4.5;
 
   doc.setDrawColor(175);
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.5, "FD");
+  doc.rect(marginX, y, contentWidth, 7.2, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.2);
+  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.0);
 
-  y += 10.5;
+  y += 9.8;
 
   const imagenes = Array.isArray(r.imagenes) ? r.imagenes.filter(Boolean) : [];
   const totalFotos = imagenes.length;
   if (totalFotos === 0) return;
 
-  const footerReserve = 12;
+  const footerReserve = 10;
   const availableHeight = 290 - footerReserve - y;
-  const gap = 5;
+  const gap = 4;
 
   let boxWidth = (contentWidth - gap) / 2;
   let boxHeight = 68;
   let rowStep = boxHeight + gap;
   let singleCentered = false;
 
+  const orientaciones = imagenes.map((u) => {
+    const el = document.querySelector(`img[src="${CSS.escape(u)}"]`);
+    if (el && el.naturalWidth && el.naturalHeight) {
+      return el.naturalHeight > el.naturalWidth * 1.15 ? "vertical" : "horizontal";
+    }
+    return "horizontal";
+  });
+  const mayoriaVertical = orientaciones.filter((o) => o === "vertical").length > totalFotos / 2;
+
   if (totalFotos === 1) {
     singleCentered = true;
-    boxWidth = contentWidth * 0.85;
-    boxHeight = Math.min(115, Math.max(70, availableHeight - 4));
+    if (mayoriaVertical) {
+      boxHeight = Math.min(125, Math.max(85, availableHeight - 4));
+      boxWidth = Math.min(contentWidth * 0.65, boxHeight * 0.78);
+    } else {
+      boxWidth = contentWidth * 0.92;
+      boxHeight = Math.min(125, Math.max(75, availableHeight - 4));
+    }
     rowStep = boxHeight + gap;
   } else if (totalFotos === 2) {
-    boxHeight = Math.min(82, Math.max(55, availableHeight - 4));
+    boxHeight = Math.min(92, Math.max(62, availableHeight - 4));
+    if (mayoriaVertical) {
+      boxWidth = Math.min((contentWidth - gap) / 2, boxHeight * 0.85);
+    }
     rowStep = boxHeight + gap;
   } else {
-    boxHeight = Math.min(68, Math.max(48, Math.floor((availableHeight - gap) / 2)));
+    boxHeight = mayoriaVertical
+      ? Math.min(82, Math.max(62, Math.floor((availableHeight - gap) / 2)))
+      : Math.min(76, Math.max(54, Math.floor((availableHeight - gap) / 2)));
     rowStep = boxHeight + gap;
   }
 
