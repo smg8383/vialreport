@@ -64,23 +64,26 @@
       z-index: 1;
     }
 
-    /* Estilo de las minifotos en los pines del mapa */
+    /* Estilo compacto y limpio de las minifotos en los pines del mapa */
     .minipin-container {
-      background: white;
+      background: #ffffff;
       border-radius: 50%;
-      padding: 2px;
-      box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+      padding: 1.5px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.28);
       text-align: center;
-      transition: transform 0.2s;
+      transition: transform 0.18s ease, z-index 0.18s ease;
+      line-height: 0;
     }
     .minipin-container:hover {
-      transform: scale(1.15);
+      transform: scale(1.45);
+      z-index: 999;
     }
     .minipin-img {
-      width: 38px;
-      height: 38px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
       object-fit: cover;
+      display: block;
     }
 
     /* Previews de imágenes en registros */
@@ -185,7 +188,7 @@
         <i class="bi bi-map-fill me-2 fs-5 text-warning"></i>
         <span class="fw-bold">Mapa de Avance de Actividades</span>
       </div>
-      <div class="d-flex align-items-center gap-3">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
         <div class="btn-group btn-group-sm" role="group" aria-label="Tipo de mapa">
           <button type="button" id="btnMapaCalles" class="btn btn-warning text-dark fw-semibold active">
             <i class="bi bi-map"></i> Calles
@@ -194,7 +197,10 @@
             <i class="bi bi-globe-americas"></i> Satelital
           </button>
         </div>
-        <div class="form-check form-switch m-0">
+        <button type="button" id="btnMapaAvance" class="btn btn-sm btn-outline-info fw-semibold" title="Resaltar zonas con mayor concentración de informes">
+          <i class="bi bi-activity"></i> Avance
+        </button>
+        <div class="form-check form-switch m-0 ms-1">
           <input class="form-check-input" type="checkbox" id="chkFotosMapa" checked>
           <label class="form-check-label small text-white-50" for="chkFotosMapa">Minifotos</label>
         </div>
@@ -406,6 +412,7 @@ const supabaseClient = supabase.createClient(
 const CLAVE_TITULO_PDF = "vialReportTituloPDF";
 const CLAVE_FOTOS_MAPA = "vialReportFotosMapa";
 const CLAVE_TIPO_MAPA = "vialReportTipoMapaVisor";
+const CLAVE_AVANCE_MAPA = "vialReportAvanceMapaVisor";
 const LIMITE_INICIAL = 30;
 let informeIdPendienteWhatsApp = null;
 let modalWhatsAppInstancia = null;
@@ -413,7 +420,9 @@ let modalFotoInstancia = null;
 let contextoOrganizacionCache = null;
 let sesionCache = null;
 let ultimosRegistrosFiltrados = [];
+let ultimosPuntosMapa = [];
 let limiteActualVisible = LIMITE_INICIAL;
+let modoAvanceActivo = false;
 const cacheProgresivasPorRuta = new Map();
 
 function obtenerModalWhatsApp() {
@@ -621,15 +630,11 @@ async function obtenerProgresivasPorRuta(numRutaCanonico, subtramo) {
       Number.isFinite(item.lonNum)
     );
 
-  // Nunca usar filas de Buenos Aires para RN 12 (Corrientes) o RN 16 (Chaco)
   if (rutaObjetivo === "12" || rutaObjetivo === "16") {
     const sinBA = limpias.filter(f => !f.distritoNorm.includes("BUENOS AIRES"));
     if (sinBA.length > 0) limpias = sinBA;
   }
 
-  // Rangos reales:
-  // - RN 12 (Corrientes): 871.200 a 1206.690
-  // - RN 16 (Chaco): 0 a 211.200
   if (rutaObjetivo === "12") {
     const rangoEstrictoCorrientes = limpias.filter(
       f => f.progresivaNum >= 871.2 && f.progresivaNum <= 1206.69
@@ -860,7 +865,7 @@ function aplicarFiltroOrganizacion(query, contexto) {
   return query;
 }
 
-// 🗺️ INICIALIZAR MAPA DEL VISOR (CALLES / SATELITAL)
+// 🗺️ INICIALIZAR MAPA DEL VISOR (CALLES / SATELITAL + AVANCE)
 const mapaVisor = L.map("mapaVisor", { preferCanvas: true }).setView([-27.4692, -58.8341], 8);
 
 const capaCalles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -876,6 +881,7 @@ const capaSatelital = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/s
   keepBuffer: 1
 });
 
+const capaAvance = L.layerGroup().addTo(mapaVisor);
 const capaMarcadores = L.layerGroup().addTo(mapaVisor);
 
 function aplicarTipoMapaVisor(tipo) {
@@ -902,9 +908,125 @@ function aplicarTipoMapaVisor(tipo) {
   localStorage.setItem(CLAVE_TIPO_MAPA, esSatelital ? "satelital" : "calles");
 }
 
+function aplicarEstadoBotonAvance() {
+  const btnAvance = document.getElementById("btnMapaAvance");
+  if (!btnAvance) return;
+
+  if (modoAvanceActivo) {
+    btnAvance.classList.remove("btn-outline-info");
+    btnAvance.classList.add("btn-info", "text-dark", "active");
+  } else {
+    btnAvance.classList.remove("btn-info", "text-dark", "active");
+    btnAvance.classList.add("btn-outline-info");
+  }
+}
+
+function calcularClustersActividad(puntos) {
+  if (!Array.isArray(puntos) || puntos.length === 0) return [];
+
+  // Radio aproximado de agrupamiento (~3.2 km en grados de latitud)
+  const radioGrados = 0.028;
+  const visitados = new Set();
+  const clusters = [];
+
+  for (let i = 0; i < puntos.length; i++) {
+    if (visitados.has(i)) continue;
+    visitados.add(i);
+
+    const grupo = [puntos[i]];
+    for (let j = i + 1; j < puntos.length; j++) {
+      if (visitados.has(j)) continue;
+      const dLat = puntos[i].lat - puntos[j].lat;
+      const dLon = puntos[i].lon - puntos[j].lon;
+      const dist = Math.hypot(dLat, dLon);
+      if (dist <= radioGrados) {
+        visitados.add(j);
+        grupo.push(puntos[j]);
+      }
+    }
+
+    const sumaLat = grupo.reduce((acc, p) => acc + p.lat, 0);
+    const sumaLon = grupo.reduce((acc, p) => acc + p.lon, 0);
+    const centroLat = sumaLat / grupo.length;
+    const centroLon = sumaLon / grupo.length;
+
+    let maxRadioMetros = 650;
+    for (const p of grupo) {
+      const dMetros = mapaVisor.distance([centroLat, centroLon], [p.lat, p.lon]) + 550;
+      if (dMetros > maxRadioMetros) maxRadioMetros = dMetros;
+    }
+
+    const tareas = [...new Set(grupo.map(g => g.registro.tarea).filter(Boolean))];
+    const kms = grupo.map(g => g.registro.km).filter(Boolean);
+
+    clusters.push({
+      lat: centroLat,
+      lon: centroLon,
+      cantidad: grupo.length,
+      radioMetros: Math.min(2800, Math.max(650, maxRadioMetros)),
+      tareas,
+      kms
+    });
+  }
+
+  clusters.sort((a, b) => b.cantidad - a.cantidad);
+  return clusters;
+}
+
+function renderizarCapaAvance() {
+  capaAvance.clearLayers();
+  if (!modoAvanceActivo || ultimosPuntosMapa.length === 0) return;
+
+  const clusters = calcularClustersActividad(ultimosPuntosMapa);
+  if (clusters.length === 0) return;
+
+  const maxCantidad = clusters[0].cantidad;
+
+  clusters.forEach((cluster, idx) => {
+    const esPrincipal = idx === 0 && cluster.cantidad >= 2;
+    const esSecundario = cluster.cantidad >= 2 && !esPrincipal;
+
+    const colorBorde = esPrincipal ? "#dc3545" : (esSecundario ? "#fd7e14" : "#0dcaf0");
+    const colorRelleno = esPrincipal ? "#dc3545" : (esSecundario ? "#fd7e14" : "#0dcaf0");
+    const opacidadRelleno = esPrincipal ? 0.24 : (esSecundario ? 0.16 : 0.10);
+
+    const circuloZona = L.circle([cluster.lat, cluster.lon], {
+      radius: cluster.radioMetros,
+      color: colorBorde,
+      weight: esPrincipal ? 3 : 2,
+      fillColor: colorRelleno,
+      fillOpacity: opacidadRelleno,
+      dashArray: esPrincipal ? null : "5, 5"
+    });
+
+    const etiqueta = esPrincipal
+      ? `Zona de mayor actividad (${cluster.cantidad} informes)`
+      : `Actividad: ${cluster.cantidad} ${cluster.cantidad === 1 ? "informe" : "informes"}`;
+
+    const resumenTareas = cluster.tareas.slice(0, 2).join(" · ") || "Actividades viales";
+    const resumenKms = cluster.kms.slice(0, 3).join(", ");
+
+    circuloZona.bindPopup(`
+      <div style="text-align: center; max-width: 210px; font-family: sans-serif;">
+        <span class="badge ${esPrincipal ? "bg-danger" : (esSecundario ? "bg-warning text-dark" : "bg-info text-dark")} mb-1">
+          ${esPrincipal ? "MÁXIMA ACTIVIDAD" : "ZONA DE AVANCE"}
+        </span><br>
+        <b>${etiqueta}</b><br>
+        <small style="color: #555;">${resumenTareas}</small>
+        ${resumenKms ? `<br><small style="color: #777;">Km: ${resumenKms}</small>` : ""}
+      </div>
+    `);
+
+    capaAvance.addLayer(circuloZona);
+  });
+}
+
 function inicializarTipoMapaVisor() {
   const guardado = localStorage.getItem(CLAVE_TIPO_MAPA) || "calles";
   aplicarTipoMapaVisor(guardado);
+
+  modoAvanceActivo = localStorage.getItem(CLAVE_AVANCE_MAPA) === "true";
+  aplicarEstadoBotonAvance();
 
   document.getElementById("btnMapaCalles")?.addEventListener("click", () => {
     aplicarTipoMapaVisor("calles");
@@ -912,6 +1034,13 @@ function inicializarTipoMapaVisor() {
 
   document.getElementById("btnMapaSatelital")?.addEventListener("click", () => {
     aplicarTipoMapaVisor("satelital");
+  });
+
+  document.getElementById("btnMapaAvance")?.addEventListener("click", () => {
+    modoAvanceActivo = !modoAvanceActivo;
+    localStorage.setItem(CLAVE_AVANCE_MAPA, String(modoAvanceActivo));
+    aplicarEstadoBotonAvance();
+    renderizarCapaAvance();
   });
 }
 
@@ -1001,6 +1130,8 @@ async function cargarMasRegistros() {
 
 async function actualizarMapaVisor(data) {
   capaMarcadores.clearLayers();
+  capaAvance.clearLayers();
+  ultimosPuntosMapa = [];
   const bounds = [];
   const mostrarMinifotos = document.getElementById("chkFotosMapa")?.checked ?? true;
 
@@ -1011,6 +1142,8 @@ async function actualizarMapaVisor(data) {
     if (!coords) continue;
 
     const { lat, lon, origen, progresivaTexto, distrito } = coords;
+    ultimosPuntosMapa.push({ lat, lon, registro: r, coords });
+
     const miniaturaUrl = Array.isArray(r.imagenes) && r.imagenes.length > 0 ? r.imagenes[0] : null;
     const esPorProgresiva = origen === "progresiva";
 
@@ -1018,18 +1151,18 @@ async function actualizarMapaVisor(data) {
     if (mostrarMinifotos && miniaturaUrl) {
       const iconoMini = L.divIcon({
         className: "",
-        html: `<div class="minipin-container" style="${esPorProgresiva ? "border: 2px solid #fd7e14;" : ""}"><img src="${miniaturaUrl}" class="minipin-img" loading="lazy"></div>`,
-        iconSize: [42, 42],
-        iconAnchor: [21, 21]
+        html: `<div class="minipin-container" style="border: 1.5px solid ${esPorProgresiva ? "#fd7e14" : "#0d6efd"};"><img src="${miniaturaUrl}" class="minipin-img" loading="lazy"></div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
       });
       marker = L.marker([lat, lon], { icon: iconoMini });
     } else {
       marker = L.circleMarker([lat, lon], {
-        radius: 7,
+        radius: 6.5,
         fillColor: esPorProgresiva ? "#fd7e14" : "#0d6efd",
         color: "#ffffff",
         weight: 2,
-        fillOpacity: 0.9
+        fillOpacity: 0.92
       });
     }
 
@@ -1055,6 +1188,8 @@ async function actualizarMapaVisor(data) {
     capaMarcadores.addLayer(marker);
     bounds.push([lat, lon]);
   }
+
+  renderizarCapaAvance();
 
   if (bounds.length > 0) {
     mapaVisor.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
