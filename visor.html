@@ -1173,7 +1173,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const colLeftValX = 31;
   const colLeftMaxWidth = colRightX - colLeftValX - 4;
   const colRightMaxWidth = marginX + contentWidth - colRightValX - 2;
-  const lineStep = 4.5;
+  const lineStep = 4.6;
 
   doc.setDrawColor(150);
   doc.setLineWidth(0.3);
@@ -1218,7 +1218,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   doc.text(tituloLines, 128, tituloStartY, { align: "center" });
   doc.setTextColor(0, 0, 0);
 
-  y += 26;
+  y += 26.5;
 
   doc.setFontSize(9.5);
   const tareaLines = doc.splitTextToSize(String(r.tarea || "-"), colLeftMaxWidth);
@@ -1286,7 +1286,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
     doc.text(obsLines, marginX + 5, curY + 0.9);
   }
 
-  y += datosBoxHeight + 4.0;
+  y += datosBoxHeight + 4.5;
 
   doc.setDrawColor(175);
   doc.setFillColor(242, 244, 247);
@@ -1296,115 +1296,85 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   doc.setFont(undefined, "bold");
   doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 4.8);
 
-  y += 9.0;
+  y += 9.5;
 
   const imagenes = Array.isArray(r.imagenes) ? r.imagenes.filter(Boolean).slice(0, 4) : [];
   const totalFotos = imagenes.length;
   if (totalFotos === 0) return;
 
-  const footerReserve = 8.5;
+  const footerReserve = 9.5;
   const availableHeight = Math.max(60, 290 - footerReserve - y);
-  const gapX = 2.0;
-  const gapY = 2.5;
+  const gapX = 3;
+  const gapY = 3.5;
 
-  const fotosCargadas = await Promise.all(
+  // Cargamos las imágenes y calculamos sus dimensiones reales escaladas con proporción exacta
+  const fotos = await Promise.all(
     imagenes.map(async (imgUrl) => {
       try {
         const imgData = await getBase64ImageFromURL(imgUrl);
         const imgProps = doc.getImageProperties(imgData);
-        const esVertical = imgProps.height > imgProps.width * 1.08;
-        return { ok: true, imgData, imgProps, esVertical };
+        const ratioImg = imgProps.width / Math.max(1, imgProps.height);
+        return { ok: true, imgData, ratioImg };
       } catch (err) {
         console.warn("Error cargando imagen para PDF:", imgUrl, err);
-        return { ok: false, imgUrl, esVertical: false };
+        return { ok: false, ratioImg: 4 / 3 };
       }
     })
   );
 
-  if (totalFotos === 1) {
-    const f = fotosCargadas[0];
-    const boxHeight = Math.min(availableHeight - 2, 132);
-    const boxWidth = f.esVertical
-      ? Math.min(contentWidth * 0.64, boxHeight * 0.78)
-      : contentWidth * 0.95;
-    const x = marginX + (contentWidth - boxWidth) / 2;
-    const drawY = y;
-
-    doc.setFillColor(245, 247, 250);
-    doc.rect(x, drawY, boxWidth, boxHeight, "F");
-    doc.setDrawColor(185);
-    doc.rect(x, drawY, boxWidth, boxHeight);
-
-    if (f.ok) {
-      const innerPad = 1.0;
-      const ratio = Math.min((boxWidth - innerPad * 2) / f.imgProps.width, (boxHeight - innerPad * 2) / f.imgProps.height);
-      const w = f.imgProps.width * ratio;
-      const h = f.imgProps.height * ratio;
-      doc.addImage(f.imgData, "JPEG", x + (boxWidth - w) / 2, drawY + (boxHeight - h) / 2, w, h);
-    } else {
+  // Función auxiliar para dibujar la foto limpia (con borde fino alrededor de la foto real)
+  const dibujarFotoLimpia = (f, x, drawY, maxW, maxH) => {
+    if (!f.ok) {
+      doc.setDrawColor(200);
+      doc.rect(x, drawY, maxW, maxH);
       doc.setFontSize(8.5);
-      doc.text("Imagen no disponible", x + boxWidth / 2, drawY + boxHeight / 2, { align: "center" });
+      doc.text("Imagen no disponible", x + maxW / 2, drawY + maxH / 2, { align: "center" });
+      return;
+    }
+
+    let w = maxW;
+    let h = w / f.ratioImg;
+    if (h > maxH) {
+      h = maxH;
+      w = h * f.ratioImg;
+    }
+
+    const posX = x + (maxW - w) / 2;
+    const posY = drawY + (maxH - h) / 2;
+
+    doc.addImage(f.imgData, "JPEG", posX, posY, w, h);
+    doc.setDrawColor(195);
+    doc.rect(posX, posY, w, h);
+  };
+
+  if (totalFotos === 1) {
+    dibujarFotoLimpia(fotos[0], marginX, y, contentWidth, availableHeight);
+    return;
+  }
+
+  if (totalFotos === 2) {
+    const colW = (contentWidth - gapX) / 2;
+    for (let i = 0; i < 2; i++) {
+      dibujarFotoLimpia(fotos[i], marginX + i * (colW + gapX), y, colW, availableHeight);
     }
     return;
   }
 
-  const numFilas = totalFotos <= 2 ? 1 : 2;
-  const rowHeight = Math.floor((availableHeight - gapY * (numFilas - 1)) / numFilas);
-  const colWidth = (contentWidth - gapX) / 2;
+  // 3 o 4 fotos: 2 filas en la misma hoja, bien aprovechadas y sin cajas vacías
+  const rowH = Math.floor((availableHeight - gapY) / 2);
+  const colW = (contentWidth - gapX) / 2;
 
   for (let i = 0; i < totalFotos; i++) {
-    const f = fotosCargadas[i];
     const fila = Math.floor(i / 2);
     const col = i % 2;
+    const cellY = y + fila * (rowH + gapY);
 
-    const esFilaUnicaCentrada = totalFotos === 3 && fila === 1;
-    let boxWidth = colWidth;
-    let boxHeight = rowHeight;
-    let cellX = marginX + col * (colWidth + gapX);
-    const cellY = y + fila * (rowHeight + gapY);
-
-    if (esFilaUnicaCentrada) {
-      cellX = marginX + (contentWidth - colWidth) / 2;
+    let cellX = marginX + col * (colW + gapX);
+    if (totalFotos === 3 && i === 2) {
+      cellX = marginX + (contentWidth - colW) / 2;
     }
 
-    if (f.esVertical) {
-      boxWidth = Math.min(colWidth, rowHeight * 0.78);
-      boxHeight = rowHeight;
-      const x = cellX + (colWidth - boxWidth) / 2;
-
-      doc.setFillColor(245, 247, 250);
-      doc.rect(x, cellY, boxWidth, boxHeight, "F");
-      doc.setDrawColor(185);
-      doc.rect(x, cellY, boxWidth, boxHeight);
-
-      if (f.ok) {
-        const innerPad = 1.0;
-        const ratio = Math.min((boxWidth - innerPad * 2) / f.imgProps.width, (boxHeight - innerPad * 2) / f.imgProps.height);
-        const w = f.imgProps.width * ratio;
-        const h = f.imgProps.height * ratio;
-        doc.addImage(f.imgData, "JPEG", x + (boxWidth - w) / 2, cellY + (boxHeight - h) / 2, w, h);
-      } else {
-        doc.setFontSize(8.5);
-        doc.text("Imagen no disponible", x + boxWidth / 2, cellY + boxHeight / 2, { align: "center" });
-      }
-    } else {
-      const x = cellX;
-      doc.setFillColor(245, 247, 250);
-      doc.rect(x, cellY, boxWidth, boxHeight, "F");
-      doc.setDrawColor(185);
-      doc.rect(x, cellY, boxWidth, boxHeight);
-
-      if (f.ok) {
-        const innerPad = 1.0;
-        const ratio = Math.min((boxWidth - innerPad * 2) / f.imgProps.width, (boxHeight - innerPad * 2) / f.imgProps.height);
-        const w = f.imgProps.width * ratio;
-        const h = f.imgProps.height * ratio;
-        doc.addImage(f.imgData, "JPEG", x + (boxWidth - w) / 2, cellY + (boxHeight - h) / 2, w, h);
-      } else {
-        doc.setFontSize(8.5);
-        doc.text("Imagen no disponible", x + boxWidth / 2, cellY + boxHeight / 2, { align: "center" });
-      }
-    }
+    dibujarFotoLimpia(fotos[i], cellX, cellY, colW, rowH);
   }
 }
 
