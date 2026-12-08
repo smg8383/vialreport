@@ -1181,19 +1181,19 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   let y = 10;
 
   doc.setFillColor(235, 238, 242);
-  doc.rect(marginX, y, contentWidth, 23, "FD");
+  doc.rect(marginX, y, contentWidth, 24, "FD");
 
   if (logoBase64) {
     try {
       const imgProps = doc.getImageProperties(logoBase64);
       const maxWidth = 44;
-      const maxHeight = 18.5;
+      const maxHeight = 19;
       let w = imgProps.width;
       let h = imgProps.height;
       const scale = Math.min(maxWidth / w, maxHeight / h);
       w *= scale;
       h *= scale;
-      const posY = y + (23 - h) / 2;
+      const posY = y + (24 - h) / 2;
       doc.addImage(logoBase64, "PNG", marginX + 3, posY, w, h);
     } catch (e) {
       console.warn("No se pudo dibujar el logo en el PDF:", e);
@@ -1214,11 +1214,11 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
 
   doc.setTextColor(30, 41, 59);
   const tituloLineHeight = fontSizeTitulo * 0.42;
-  const tituloStartY = y + 14.0 - ((tituloLines.length - 1) * tituloLineHeight) / 2;
+  const tituloStartY = y + 14.5 - ((tituloLines.length - 1) * tituloLineHeight) / 2;
   doc.text(tituloLines, 128, tituloStartY, { align: "center" });
   doc.setTextColor(0, 0, 0);
 
-  y += 26.5;
+  y += 27.5;
 
   doc.setFontSize(9.5);
   const tareaLines = doc.splitTextToSize(String(r.tarea || "-"), colLeftMaxWidth);
@@ -1231,21 +1231,21 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const row3Height = Math.max(lineStep, tareaLines.length * lineStep);
   const row4Height = Math.max(lineStep, lineStep);
 
-  const camposBaseHeight = 9.0 + row1Height + row2Height + row3Height + row4Height + 2.0;
-  const obsBlockHeight = mostrarObservacion ? (6.2 + obsLines.length * 4.2 + 5.0) : 0;
+  const camposBaseHeight = 9.5 + row1Height + row2Height + row3Height + row4Height + 2.5;
+  const obsBlockHeight = mostrarObservacion ? (6.5 + obsLines.length * 4.3 + 5.5) : 0;
   const datosBoxHeight = camposBaseHeight + obsBlockHeight;
 
   doc.setDrawColor(175);
   doc.rect(marginX, y, contentWidth, datosBoxHeight);
 
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.0, "FD");
+  doc.rect(marginX, y, contentWidth, 7.2, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("DATOS DEL INFORME", marginX + 3, y + 4.8);
+  doc.text("DATOS DEL INFORME", marginX + 3, y + 5.0);
 
-  let curY = y + 11.0;
+  let curY = y + 11.5;
   doc.setFontSize(9.5);
 
   const dibujarCampo = (etiqueta, valor, xLabel, xVal, maxW, yPos) => {
@@ -1276,105 +1276,118 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
     curY += 1.5;
     doc.setFont(undefined, "bold");
     doc.text("Observación:", marginX + 3, curY);
-    curY += 4.2;
+    curY += 4.3;
 
-    const obsBoxHeight = obsLines.length * 4.2 + 4.2;
+    const obsBoxHeight = obsLines.length * 4.3 + 4.5;
     doc.setDrawColor(205);
-    doc.rect(marginX + 3, curY - 2.2, contentWidth - 6, obsBoxHeight);
+    doc.rect(marginX + 3, curY - 2.3, contentWidth - 6, obsBoxHeight);
 
     doc.setFont(undefined, "normal");
-    doc.text(obsLines, marginX + 5, curY + 0.9);
+    doc.text(obsLines, marginX + 5, curY + 1.0);
   }
 
   y += datosBoxHeight + 4.5;
 
   doc.setDrawColor(175);
   doc.setFillColor(242, 244, 247);
-  doc.rect(marginX, y, contentWidth, 7.0, "FD");
+  doc.rect(marginX, y, contentWidth, 7.2, "FD");
 
   doc.setFontSize(10);
   doc.setFont(undefined, "bold");
-  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 4.8);
+  doc.text("REGISTRO FOTOGRÁFICO", marginX + 3, y + 5.0);
 
   y += 9.5;
 
-  const imagenes = Array.isArray(r.imagenes) ? r.imagenes.filter(Boolean).slice(0, 4) : [];
+  const imagenes = Array.isArray(r.imagenes) ? r.imagenes.filter(Boolean) : [];
   const totalFotos = imagenes.length;
   if (totalFotos === 0) return;
 
-  const footerReserve = 9.5;
+  const footerReserve = 10;
   const availableHeight = Math.max(60, 290 - footerReserve - y);
-  const gapX = 3;
-  const gapY = 3.5;
+  const gap = 2.5;
 
-  // Cargamos las imágenes y calculamos sus dimensiones reales escaladas con proporción exacta
-  const fotos = await Promise.all(
-    imagenes.map(async (imgUrl) => {
-      try {
-        const imgData = await getBase64ImageFromURL(imgUrl);
-        const imgProps = doc.getImageProperties(imgData);
-        const ratioImg = imgProps.width / Math.max(1, imgProps.height);
-        return { ok: true, imgData, ratioImg };
-      } catch (err) {
-        console.warn("Error cargando imagen para PDF:", imgUrl, err);
-        return { ok: false, ratioImg: 4 / 3 };
-      }
-    })
-  );
-
-  // Función auxiliar para dibujar la foto limpia (con borde fino alrededor de la foto real)
-  const dibujarFotoLimpia = (f, x, drawY, maxW, maxH) => {
-    if (!f.ok) {
-      doc.setDrawColor(200);
-      doc.rect(x, drawY, maxW, maxH);
-      doc.setFontSize(8.5);
-      doc.text("Imagen no disponible", x + maxW / 2, drawY + maxH / 2, { align: "center" });
-      return;
-    }
-
-    let w = maxW;
-    let h = w / f.ratioImg;
-    if (h > maxH) {
-      h = maxH;
-      w = h * f.ratioImg;
-    }
-
-    const posX = x + (maxW - w) / 2;
-    const posY = drawY + (maxH - h) / 2;
-
-    doc.addImage(f.imgData, "JPEG", posX, posY, w, h);
-    doc.setDrawColor(195);
-    doc.rect(posX, posY, w, h);
-  };
+  let boxWidth = (contentWidth - gap) / 2;
+  let boxHeight = totalFotos <= 2
+    ? Math.min(105, Math.max(68, availableHeight - 2))
+    : Math.min(86, Math.max(62, Math.floor((availableHeight - gap) / 2)));
+  let rowStep = boxHeight + gap;
+  let singleCentered = false;
 
   if (totalFotos === 1) {
-    dibujarFotoLimpia(fotos[0], marginX, y, contentWidth, availableHeight);
-    return;
+    singleCentered = true;
+    boxWidth = contentWidth * 0.92;
+    boxHeight = Math.min(125, Math.max(75, availableHeight - 2));
+    rowStep = boxHeight + gap;
   }
 
-  if (totalFotos === 2) {
-    const colW = (contentWidth - gapX) / 2;
-    for (let i = 0; i < 2; i++) {
-      dibujarFotoLimpia(fotos[i], marginX + i * (colW + gapX), y, colW, availableHeight);
-    }
-    return;
-  }
-
-  // 3 o 4 fotos: 2 filas en la misma hoja, bien aprovechadas y sin cajas vacías
-  const rowH = Math.floor((availableHeight - gapY) / 2);
-  const colW = (contentWidth - gapX) / 2;
+  let x = singleCentered ? marginX + (contentWidth - boxWidth) / 2 : marginX;
+  let col = 0;
+  const startY = y;
 
   for (let i = 0; i < totalFotos; i++) {
-    const fila = Math.floor(i / 2);
-    const col = i % 2;
-    const cellY = y + fila * (rowH + gapY);
+    const imgUrl = imagenes[i];
+    const esUltima = (i === totalFotos - 1);
 
-    let cellX = marginX + col * (colW + gapX);
-    if (totalFotos === 3 && i === 2) {
-      cellX = marginX + (contentWidth - colW) / 2;
+    if (!singleCentered && y + boxHeight > 290 - footerReserve) {
+      doc.addPage();
+      y = 14;
+      x = marginX;
+      col = 0;
     }
 
-    dibujarFotoLimpia(fotos[i], cellX, cellY, colW, rowH);
+    try {
+      const imgData = await getBase64ImageFromURL(imgUrl);
+      const imgProps = doc.getImageProperties(imgData);
+
+      let imgWidth = imgProps.width;
+      let imgHeight = imgProps.height;
+      const esVertical = imgHeight > imgWidth;
+
+      doc.setFillColor(245, 247, 250);
+      doc.rect(x, y, boxWidth, boxHeight, "F");
+
+      doc.setDrawColor(185);
+      doc.rect(x, y, boxWidth, boxHeight);
+
+      const innerPad = 1.2;
+      // Si la foto es vertical, le damos un poco más de ancho permitido dentro de su caja
+      const maxW = esVertical ? Math.min(boxWidth - innerPad * 2, (boxWidth - innerPad * 2) * 1.15) : (boxWidth - innerPad * 2);
+      const maxH = boxHeight - innerPad * 2;
+      const ratio = Math.min(maxW / imgWidth, maxH / imgHeight);
+      imgWidth *= ratio;
+      imgHeight *= ratio;
+
+      const offsetX = x + (boxWidth - imgWidth) / 2;
+      const offsetY = y + (boxHeight - imgHeight) / 2;
+
+      doc.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight);
+    } catch (err) {
+      console.warn("Error cargando imagen para PDF:", imgUrl, err);
+      doc.setFillColor(250, 240, 240);
+      doc.rect(x, y, boxWidth, boxHeight, "F");
+      doc.setDrawColor(200);
+      doc.rect(x, y, boxWidth, boxHeight);
+      doc.setFontSize(8.5);
+      doc.text("Imagen no disponible", x + boxWidth / 2, y + boxHeight / 2, { align: "center" });
+    }
+
+    if (singleCentered) {
+      y += rowStep;
+    } else {
+      col++;
+      if (col % 2 === 0) {
+        x = marginX;
+        y += rowStep;
+      } else {
+        x = marginX + boxWidth + gap;
+      }
+    }
+
+    if (y + boxHeight > 290 - footerReserve && !esUltima && singleCentered) {
+      doc.addPage();
+      y = startY;
+      x = marginX + (contentWidth - boxWidth) / 2;
+    }
   }
 }
 
