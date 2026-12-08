@@ -180,14 +180,24 @@
 
   <!-- 🗺️ MAPA GENERAL -->
   <div class="card shadow-sm mb-4">
-    <div class="card-header bg-dark text-white py-3 px-4 d-flex justify-content-between align-items-center">
+    <div class="card-header bg-dark text-white py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div class="d-flex align-items-center">
         <i class="bi bi-map-fill me-2 fs-5 text-warning"></i>
         <span class="fw-bold">Mapa de Avance de Actividades</span>
       </div>
-      <div class="form-check form-switch m-0">
-        <input class="form-check-input" type="checkbox" id="chkFotosMapa" checked>
-        <label class="form-check-label small text-white-50" for="chkFotosMapa">Minifotos</label>
+      <div class="d-flex align-items-center gap-3">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Tipo de mapa">
+          <button type="button" id="btnMapaCalles" class="btn btn-warning text-dark fw-semibold active">
+            <i class="bi bi-map"></i> Calles
+          </button>
+          <button type="button" id="btnMapaSatelital" class="btn btn-outline-warning fw-semibold">
+            <i class="bi bi-globe-americas"></i> Satelital
+          </button>
+        </div>
+        <div class="form-check form-switch m-0">
+          <input class="form-check-input" type="checkbox" id="chkFotosMapa" checked>
+          <label class="form-check-label small text-white-50" for="chkFotosMapa">Minifotos</label>
+        </div>
       </div>
     </div>
     <div class="card-body p-0">
@@ -395,6 +405,7 @@ const supabaseClient = supabase.createClient(
 
 const CLAVE_TITULO_PDF = "vialReportTituloPDF";
 const CLAVE_FOTOS_MAPA = "vialReportFotosMapa";
+const CLAVE_TIPO_MAPA = "vialReportTipoMapaVisor";
 const LIMITE_INICIAL = 30;
 let informeIdPendienteWhatsApp = null;
 let modalWhatsAppInstancia = null;
@@ -491,9 +502,6 @@ function parsearTokenKm(token) {
     .trim();
   if (!limpio) return NaN;
 
-  // Si tiene punto y coma (ej. "1.115,500" o "1.115"):
-  // Si el último separador es coma, el punto es miles y la coma decimal ("1.115,5" -> "1115.5").
-  // Si solo tiene puntos y hay 3 dígitos tras el punto (ej. "1.115"), en progresivas viales suele ser miles ("1115").
   let normalizado = limpio;
   if (normalizado.includes(",") && normalizado.includes(".")) {
     normalizado = normalizado.replace(/\./g, "").replace(",", ".");
@@ -542,19 +550,32 @@ function extraerNumeroRuta(rutaTexto) {
 async function obtenerTodasLasProgresivas() {
   if (cacheTodasProgresivas) return cacheTodasProgresivas;
 
-  const { data, error } = await supabaseClient
-    .from("progresivas")
-    .select("id, ruta, progresiva, distrito, latitud, longitud")
-    .not("latitud", "is", null)
-    .not("longitud", "is", null);
+  const todas = [];
+  const tamanoLote = 1000;
+  let desde = 0;
 
-  if (error) {
-    console.warn("Error consultando tabla progresivas:", error);
-    cacheTodasProgresivas = [];
-    return [];
+  while (true) {
+    const { data, error } = await supabaseClient
+      .from("progresivas")
+      .select("id, ruta, progresiva, distrito, latitud, longitud")
+      .not("latitud", "is", null)
+      .not("longitud", "is", null)
+      .order("id", { ascending: true })
+      .range(desde, desde + tamanoLote - 1);
+
+    if (error) {
+      console.warn("Error consultando tabla progresivas:", error);
+      break;
+    }
+
+    if (!data || data.length === 0) break;
+    todas.push(...data);
+
+    if (data.length < tamanoLote) break;
+    desde += tamanoLote;
   }
 
-  cacheTodasProgresivas = (data || [])
+  cacheTodasProgresivas = todas
     .map(item => ({
       ...item,
       progresivaNum: Number(item.progresiva),
@@ -577,25 +598,30 @@ function filtrarCandidatasPorInforme(todas, registro) {
   const subNorm = normalizarTexto(registro.subtramo);
 
   let candidatas = todas;
-
   if (numRutaInf) {
     const porRuta = candidatas.filter(f => f.numRuta === numRutaInf);
-    if (porRuta.length > 0) candidatas = porRuta;
+    if (porRuta.length > 0) {
+      candidatas = porRuta;
+    }
   }
 
-  // Rangos de referencia:
-  // RN 12 (Corrientes): 871.200 a 1206.690
-  // RN 16 (Chaco): 0 a 211.200
+  const sinBuenosAires = candidatas.filter(f => !f.distritoNorm.includes("BUENOS AIRES"));
+  if (sinBuenosAires.length > 0) {
+    candidatas = sinBuenosAires;
+  }
+
   if (numRutaInf === "12" || subNorm.includes("CORRIENTES")) {
     const tramoCorrientes = candidatas.filter(
       f => f.progresivaNum >= 800 && f.progresivaNum <= 1300
     );
-    if (tramoCorrientes.length > 0) candidatas = tramoCorrientes;
-  } else if (numRutaInf === "16" || subNorm.includes("CHACO")) {
+    if (tramoCorrientes.length > 0) return tramoCorrientes;
+  }
+
+  if (numRutaInf === "16" || subNorm.includes("CHACO")) {
     const tramoChaco = candidatas.filter(
       f => f.progresivaNum >= 0 && f.progresivaNum <= 260
     );
-    if (tramoChaco.length > 0) candidatas = tramoChaco;
+    if (tramoChaco.length > 0) return tramoChaco;
   }
 
   return candidatas;
@@ -609,7 +635,6 @@ function ajustarEscalaAProgresivas(valorKm, candidatas) {
   const minProg = Math.min(...candidatas.map(c => c.progresivaNum));
   const maxProg = Math.max(...candidatas.map(c => c.progresivaNum));
 
-  // Si el informe trae un decimal pequeño (ej. 1.115) pero la tabla está en miles (ej. 871 a 1206)
   if (valorKm < 10 && minProg > 100 && valorKm * 1000 >= minProg - 50 && valorKm * 1000 <= maxProg + 50) {
     return valorKm * 1000;
   }
@@ -822,15 +847,60 @@ function aplicarFiltroOrganizacion(query, contexto) {
   return query;
 }
 
-// 🗺️ INICIALIZAR MAPA DEL VISOR
+// 🗺️ INICIALIZAR MAPA DEL VISOR (CALLES / SATELITAL)
 const mapaVisor = L.map("mapaVisor", { preferCanvas: true }).setView([-27.4692, -58.8341], 8);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+
+const capaCalles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "© OpenStreetMap contributors",
   updateWhenIdle: true,
   keepBuffer: 1
-}).addTo(mapaVisor);
+});
+
+const capaSatelital = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  attribution: "Tiles © Esri",
+  maxZoom: 19,
+  updateWhenIdle: true,
+  keepBuffer: 1
+});
 
 const capaMarcadores = L.layerGroup().addTo(mapaVisor);
+
+function aplicarTipoMapaVisor(tipo) {
+  const esSatelital = tipo === "satelital";
+  const btnCalles = document.getElementById("btnMapaCalles");
+  const btnSatelital = document.getElementById("btnMapaSatelital");
+
+  if (esSatelital) {
+    if (mapaVisor.hasLayer(capaCalles)) mapaVisor.removeLayer(capaCalles);
+    if (!mapaVisor.hasLayer(capaSatelital)) mapaVisor.addLayer(capaSatelital);
+    btnSatelital?.classList.remove("btn-outline-warning");
+    btnSatelital?.classList.add("btn-warning", "text-dark", "active");
+    btnCalles?.classList.remove("btn-warning", "text-dark", "active");
+    btnCalles?.classList.add("btn-outline-warning");
+  } else {
+    if (mapaVisor.hasLayer(capaSatelital)) mapaVisor.removeLayer(capaSatelital);
+    if (!mapaVisor.hasLayer(capaCalles)) mapaVisor.addLayer(capaCalles);
+    btnCalles?.classList.remove("btn-outline-warning");
+    btnCalles?.classList.add("btn-warning", "text-dark", "active");
+    btnSatelital?.classList.remove("btn-warning", "text-dark", "active");
+    btnSatelital?.classList.add("btn-outline-warning");
+  }
+
+  localStorage.setItem(CLAVE_TIPO_MAPA, esSatelital ? "satelital" : "calles");
+}
+
+function inicializarTipoMapaVisor() {
+  const guardado = localStorage.getItem(CLAVE_TIPO_MAPA) || "calles";
+  aplicarTipoMapaVisor(guardado);
+
+  document.getElementById("btnMapaCalles")?.addEventListener("click", () => {
+    aplicarTipoMapaVisor("calles");
+  });
+
+  document.getElementById("btnMapaSatelital")?.addEventListener("click", () => {
+    aplicarTipoMapaVisor("satelital");
+  });
+}
 
 const btnLogout = document.getElementById("btnLogout");
 if (btnLogout) {
@@ -1897,6 +1967,7 @@ document.getElementById("filterObservacion")?.addEventListener("keydown", (e) =>
 async function inicializar() {
   inicializarTituloInformePDF();
   inicializarPreferenciaFotosMapa();
+  inicializarTipoMapaVisor();
   const session = await obtenerSesionSegura();
   if (!session) return;
 
