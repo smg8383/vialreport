@@ -215,7 +215,7 @@
   <div class="card shadow-sm mb-4 bg-white">
     <div class="card-body py-3 px-4">
       <div class="row g-2 mb-2">
-        <div class="col-12">
+        <div class="col-12 col-sm-7">
           <label for="tituloInformePDF" class="form-label small fw-semibold text-secondary mb-1">
             Título del informe PDF
           </label>
@@ -226,6 +226,16 @@
             placeholder="INFORME FOTOGRÁFICO"
             value="INFORME FOTOGRÁFICO"
           >
+        </div>
+
+        <div class="col-12 col-sm-5">
+          <label for="ordenInformeRangoPDF" class="form-label small fw-semibold text-secondary mb-1">
+            Orden del informe
+          </label>
+          <select id="ordenInformeRangoPDF" class="form-select form-select-sm">
+            <option value="fecha_asc" selected>Fecha: más antiguo al más reciente</option>
+            <option value="km_asc">Km: menor al mayor</option>
+          </select>
         </div>
       </div>
 
@@ -430,6 +440,7 @@ const CLAVE_TIPO_MAPA = "vialReportTipoMapaVisor";
 const CLAVE_AVANCE_MAPA = "vialReportAvanceMapaVisor";
 const CLAVE_RANGO_OBS = "vialReportRangoIncluirObs";
 const CLAVE_RANGO_FECHA = "vialReportRangoIncluirFecha";
+const CLAVE_RANGO_ORDEN = "vialReportRangoOrdenPDF";
 const LIMITE_INICIAL = 30;
 let informeIdPendienteWhatsApp = null;
 let modalWhatsAppInstancia = null;
@@ -508,6 +519,7 @@ function inicializarTituloInformePDF() {
 function inicializarOpcionesRangoPDF() {
   const chkObs = document.getElementById("chkRangoIncluirObservacion");
   const chkFecha = document.getElementById("chkRangoIncluirFecha");
+  const selOrden = document.getElementById("ordenInformeRangoPDF");
 
   if (chkObs) {
     const guardadoObs = localStorage.getItem(CLAVE_RANGO_OBS);
@@ -522,6 +534,16 @@ function inicializarOpcionesRangoPDF() {
     if (guardadoFecha !== null) chkFecha.checked = guardadoFecha === "true";
     chkFecha.addEventListener("change", () => {
       localStorage.setItem(CLAVE_RANGO_FECHA, String(chkFecha.checked));
+    });
+  }
+
+  if (selOrden) {
+    const guardadoOrden = localStorage.getItem(CLAVE_RANGO_ORDEN);
+    if (guardadoOrden === "fecha_asc" || guardadoOrden === "km_asc") {
+      selOrden.value = guardadoOrden;
+    }
+    selOrden.addEventListener("change", () => {
+      localStorage.setItem(CLAVE_RANGO_ORDEN, selOrden.value);
     });
   }
 }
@@ -566,6 +588,39 @@ function parsearTokenKm(token, esRuta12 = false) {
 
 function parsearNumeroKm(valor) {
   return parsearTokenKm(valor, false);
+}
+
+function ordenarRegistrosRango(registros, criterioOrden = "fecha_asc") {
+  const copia = [...(registros || [])];
+
+  if (criterioOrden === "km_asc") {
+    copia.sort((a, b) => {
+      const kmA = parsearNumeroKm(a.km);
+      const kmB = parsearNumeroKm(b.km);
+      const validA = !Number.isNaN(kmA);
+      const validB = !Number.isNaN(kmB);
+
+      if (validA && validB && kmA !== kmB) {
+        return kmA - kmB;
+      }
+      if (validA !== validB) {
+        return validA ? -1 : 1;
+      }
+
+      const cmpFecha = String(a.fecha || "").localeCompare(String(b.fecha || ""));
+      if (cmpFecha !== 0) return cmpFecha;
+
+      return Number(a.id || 0) - Number(b.id || 0);
+    });
+    return copia;
+  }
+
+  copia.sort((a, b) => {
+    const cmpFecha = String(a.fecha || "").localeCompare(String(b.fecha || ""));
+    if (cmpFecha !== 0) return cmpFecha;
+    return Number(a.id || 0) - Number(b.id || 0);
+  });
+  return copia;
 }
 
 function extraerNumeroRutaCanonico(rutaTexto) {
@@ -1681,21 +1736,10 @@ async function dibujarInforme(
   y += 27.5;
 
   doc.setFontSize(9.5);
-  const tareaLines = doc.splitTextToSize(String(r.tarea || "-"), colLeftMaxWidth);
   const obsLines = mostrarObservacion
     ? doc.splitTextToSize(String(r.observacion || "Sin observaciones"), contentWidth - 8)
     : [];
 
-  // Construimos filas visibles según si se incluye Fecha o no:
-  // Con fecha:
-  //   Fila 1: Fecha | Empresa
-  //   Fila 2: Ruta | Subtramo
-  //   Fila 3: Tarea | Km
-  //   Fila 4: Sentido | (vacío)
-  // Sin fecha:
-  //   Fila 1: Ruta | Subtramo
-  //   Fila 2: Tarea | Km
-  //   Fila 3: Empresa | Sentido
   const filasCampos = mostrarFecha
     ? [
         { leftLabel: "Fecha:", leftVal: r.fecha, rightLabel: "Empresa:", rightVal: r.empresa },
@@ -1965,6 +2009,7 @@ async function generarPDFRangoFechas() {
     const subtarea = document.getElementById("filterSubtarea").value;
     const kmFiltro = document.getElementById("filterKm").value;
     const obsFiltro = document.getElementById("filterObservacion").value;
+    const ordenSeleccionado = document.getElementById("ordenInformeRangoPDF")?.value || "fecha_asc";
 
     let query = aplicarFiltroOrganizacion(
       supabaseClient.from("informes").select("*"),
@@ -1988,9 +2033,10 @@ async function generarPDFRangoFechas() {
       return;
     }
 
-    const registros = (rows || []).filter(
+    const filtrados = (rows || []).filter(
       r => coincideFiltroKm(r.km, kmFiltro) && coincideFiltroObservacion(r.observacion, obsFiltro)
     );
+    const registros = ordenarRegistrosRango(filtrados, ordenSeleccionado);
 
     if (registros.length === 0) {
       alert(`No se encontraron informes entre ${fechaDesde} y ${fechaHasta} con los filtros aplicados.`);
