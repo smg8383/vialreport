@@ -495,9 +495,6 @@ function inicializarPreferenciaFotosMapa() {
 }
 
 // 📏 PARSEO DE KM / PROGRESIVA
-// Formatos en tabla progresivas:
-// - Ruta "0012" (Corrientes): 1026.950 (rango 871.200 a 1206.690)
-// - Ruta "0016" (Chaco): 160.875, 10.925, 0.750, 3.250 (rango 0 a 211.200)
 function parsearTokenKm(token, esRuta12 = false) {
   if (token == null) return NaN;
   const limpio = String(token)
@@ -507,13 +504,10 @@ function parsearTokenKm(token, esRuta12 = false) {
 
   let normalizado = limpio;
   if (normalizado.includes(",") && normalizado.includes(".")) {
-    // Ej: "1.206,690" -> "1206.690"
     normalizado = normalizado.replace(/\./g, "").replace(",", ".");
   } else if (normalizado.includes(",")) {
-    // Ej: "1026,950" o "13,350" -> "1026.950" / "13.350"
     normalizado = normalizado.replace(",", ".");
   } else if (esRuta12 && /^1\.\d{3}$/.test(normalizado)) {
-    // En RN 12 (Corrientes, 871.200 a 1206.690), "1.115" significa km 1115
     normalizado = normalizado.replace(".", "");
   }
 
@@ -537,7 +531,7 @@ function extraerNumeroRutaCanonico(rutaTexto) {
 function variantesRutaTabla(numRutaCanonico) {
   if (!numRutaCanonico) return [];
   const sinCeros = String(parseInt(numRutaCanonico, 10));
-  const cuatroDigitos = sinCeros.padStart(4, "0"); // "0012", "0016"
+  const cuatroDigitos = sinCeros.padStart(4, "0");
   return [
     cuatroDigitos,
     sinCeros,
@@ -633,17 +627,28 @@ async function obtenerProgresivasPorRuta(numRutaCanonico, subtramo) {
     if (sinBA.length > 0) limpias = sinBA;
   }
 
-  // Acotar por tramo conocido si aplica
+  // Rangos reales:
+  // - RN 12 (Corrientes): 871.200 a 1206.690
+  // - RN 16 (Chaco): 0 a 211.200
   if (rutaObjetivo === "12") {
-    const tramoCorrientes = limpias.filter(
-      f => f.progresivaNum >= 800 && f.progresivaNum <= 1300
+    const rangoEstrictoCorrientes = limpias.filter(
+      f => f.progresivaNum >= 871.2 && f.progresivaNum <= 1206.69
     );
-    if (tramoCorrientes.length > 0) limpias = tramoCorrientes;
+    if (rangoEstrictoCorrientes.length > 0) {
+      limpias = rangoEstrictoCorrientes;
+    } else {
+      const rangoAmplioCorrientes = limpias.filter(
+        f => f.progresivaNum >= 850 && f.progresivaNum <= 1220
+      );
+      if (rangoAmplioCorrientes.length > 0) limpias = rangoAmplioCorrientes;
+    }
   } else if (rutaObjetivo === "16") {
-    const tramoChaco = limpias.filter(
-      f => f.progresivaNum >= 0 && f.progresivaNum <= 260
+    const rangoEstrictoChaco = limpias.filter(
+      f => f.progresivaNum >= 0 && f.progresivaNum <= 211.2
     );
-    if (tramoChaco.length > 0) limpias = tramoChaco;
+    if (rangoEstrictoChaco.length > 0) {
+      limpias = rangoEstrictoChaco;
+    }
   }
 
   cacheProgresivasPorRuta.set(claveCache, limpias);
@@ -763,7 +768,7 @@ function coincideFiltroKm(kmRegistro, filtroKmTexto) {
   return false;
 }
 
-// 📝 CONSULTA POR OBSERVACIÓN (ignora mayúsculas y tildes; exige todas las palabras)
+// 📝 CONSULTA POR OBSERVACIÓN
 function normalizarTexto(texto) {
   return String(texto ?? "")
     .normalize("NFD")
@@ -805,7 +810,6 @@ async function obtenerSesionSegura() {
   return sesionCache;
 }
 
-// 🏢 OBTENER ORGANIZACIÓN Y USER_IDS DE COLEGAS DESDE "empresas" (CON CACHÉ)
 async function obtenerContextoOrganizacion(userId, forceRefresh = false) {
   if (!forceRefresh && contextoOrganizacionCache) {
     return contextoOrganizacionCache;
@@ -922,7 +926,6 @@ if (btnLogout) {
   });
 }
 
-// 🚀 CARGAR DATOS COMPARTIDOS POR ORGANIZACIÓN
 async function cargar(resetearLimite = true) {
   const session = await obtenerSesionSegura();
   if (!session) return;
@@ -996,7 +999,6 @@ async function cargarMasRegistros() {
   await cargar(false);
 }
 
-// 🗺️ ACTUALIZAR PINES DEL MAPA (GPS directo o resuelto por tabla "progresivas")
 async function actualizarMapaVisor(data) {
   capaMarcadores.clearLayers();
   const bounds = [];
@@ -1081,7 +1083,6 @@ document.addEventListener("change", (e) => {
   }
 });
 
-// 🔧 RENDER INFORMES
 function renderInformes(data, hayMasRegistros = false) {
   const contenedor = document.getElementById("contenedor");
   const paginacion = document.getElementById("paginacionVisor");
@@ -1185,7 +1186,6 @@ function renderInformes(data, hayMasRegistros = false) {
   actualizarBarraFlotante();
 }
 
-// 🔄 CONVERTIR IMAGEN
 async function getBase64ImageFromURL(url) {
   const res = await fetch(url);
   const blob = await res.blob();
@@ -1196,7 +1196,6 @@ async function getBase64ImageFromURL(url) {
   });
 }
 
-// 📷 OBTENER ARCHIVO ORIGINAL SIN ESTAMPA
 async function obtenerArchivoFotoSinEstampa(imagenSrc, nombreArchivo) {
   const res = await fetch(imagenSrc);
   if (!res.ok) {
@@ -1209,7 +1208,6 @@ async function obtenerArchivoFotoSinEstampa(imagenSrc, nombreArchivo) {
   return new File([blobOriginal], nombreArchivo, { type: tipoMime });
 }
 
-// 🖼️ ESTAMPADO DE DATOS EN LA FOTO
 async function procesarFotoConMarcaDeAgua(imagenSrc, datos) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1343,7 +1341,6 @@ document.getElementById("btnWhatsAppSinEstampa")?.addEventListener("click", asyn
   if (id != null) await compartirWhatsApp(id, false);
 });
 
-// 📲 COMPARTIR WHATSAPP (CON O SIN ESTAMPA)
 async function compartirWhatsApp(id, conEstampa = true) {
   const { data: r } = await supabaseClient.from("informes").select("*").eq("id", id).single();
   if (!r) return;
@@ -1409,7 +1406,6 @@ async function compartirWhatsApp(id, conEstampa = true) {
   }
 }
 
-// 🔧 OBTENER LOGO DE LA ORGANIZACIÓN
 async function obtenerLogo() {
   const session = await obtenerSesionSegura();
   if (!session) return null;
@@ -1437,7 +1433,6 @@ async function obtenerLogo() {
   return data && data.length > 0 ? (data[0].logo || null) : null;
 }
 
-// 📄 NUMERAR PÁGINAS DEL PDF
 function agregarNumeracionPaginas(doc) {
   const totalPages = doc.getNumberOfPages();
   doc.setFontSize(8.5);
@@ -1451,7 +1446,6 @@ function agregarNumeracionPaginas(doc) {
   doc.setTextColor(0, 0, 0);
 }
 
-// 📄 DIBUJAR INFORME
 async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tituloPersonalizado = null) {
   const pageWidth = 210;
   const marginX = 10;
@@ -1700,7 +1694,6 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   }
 }
 
-// 📄 PDF INDIVIDUAL
 async function generarPDF(id) {
   const { data: r } = await supabaseClient.from("informes").select("*").eq("id", id).single();
   const mostrarObs = document.getElementById(`obs_${id}`).checked;
@@ -1716,7 +1709,6 @@ async function generarPDF(id) {
   doc.save(`informe_${r.fecha}.pdf`);
 }
 
-// 📄 PDF MÚLTIPLE POR SELECCIÓN
 async function generarPDFMultiple() {
   const checkboxes = document.querySelectorAll(".seleccionar:checked");
   if (checkboxes.length === 0) { alert("Seleccioná al menos un registro"); return; }
@@ -1744,7 +1736,6 @@ async function generarPDFMultiple() {
   doc.save("informe_multiple.pdf");
 }
 
-// 📄 PDF UNIFICADO POR RANGO DE FECHAS
 async function generarPDFRangoFechas() {
   const fechaDesde = document.getElementById("rangoFechaDesde").value;
   const fechaHasta = document.getElementById("rangoFechaHasta").value;
