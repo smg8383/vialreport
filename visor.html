@@ -246,6 +246,21 @@
           </button>
         </div>
       </div>
+
+      <div class="d-flex flex-wrap gap-4 mt-3 pt-2 border-top">
+        <div class="form-check m-0">
+          <input type="checkbox" class="form-check-input" id="chkRangoIncluirObservacion" checked>
+          <label class="form-check-label small fw-semibold text-secondary" for="chkRangoIncluirObservacion">
+            Incluir observación
+          </label>
+        </div>
+        <div class="form-check m-0">
+          <input type="checkbox" class="form-check-input" id="chkRangoIncluirFecha" checked>
+          <label class="form-check-label small fw-semibold text-secondary" for="chkRangoIncluirFecha">
+            Incluir fecha
+          </label>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -413,6 +428,8 @@ const CLAVE_TITULO_PDF = "vialReportTituloPDF";
 const CLAVE_FOTOS_MAPA = "vialReportFotosMapa";
 const CLAVE_TIPO_MAPA = "vialReportTipoMapaVisor";
 const CLAVE_AVANCE_MAPA = "vialReportAvanceMapaVisor";
+const CLAVE_RANGO_OBS = "vialReportRangoIncluirObs";
+const CLAVE_RANGO_FECHA = "vialReportRangoIncluirFecha";
 const LIMITE_INICIAL = 30;
 let informeIdPendienteWhatsApp = null;
 let modalWhatsAppInstancia = null;
@@ -486,6 +503,27 @@ function inicializarTituloInformePDF() {
       localStorage.removeItem(CLAVE_TITULO_PDF);
     }
   });
+}
+
+function inicializarOpcionesRangoPDF() {
+  const chkObs = document.getElementById("chkRangoIncluirObservacion");
+  const chkFecha = document.getElementById("chkRangoIncluirFecha");
+
+  if (chkObs) {
+    const guardadoObs = localStorage.getItem(CLAVE_RANGO_OBS);
+    if (guardadoObs !== null) chkObs.checked = guardadoObs === "true";
+    chkObs.addEventListener("change", () => {
+      localStorage.setItem(CLAVE_RANGO_OBS, String(chkObs.checked));
+    });
+  }
+
+  if (chkFecha) {
+    const guardadoFecha = localStorage.getItem(CLAVE_RANGO_FECHA);
+    if (guardadoFecha !== null) chkFecha.checked = guardadoFecha === "true";
+    chkFecha.addEventListener("change", () => {
+      localStorage.setItem(CLAVE_RANGO_FECHA, String(chkFecha.checked));
+    });
+  }
 }
 
 function inicializarPreferenciaFotosMapa() {
@@ -924,7 +962,6 @@ function aplicarEstadoBotonAvance() {
 function calcularClustersActividad(puntos) {
   if (!Array.isArray(puntos) || puntos.length === 0) return [];
 
-  // Radio aproximado de agrupamiento (~3.2 km en grados de latitud)
   const radioGrados = 0.028;
   const visitados = new Set();
   const clusters = [];
@@ -979,8 +1016,6 @@ function renderizarCapaAvance() {
 
   const clusters = calcularClustersActividad(ultimosPuntosMapa);
   if (clusters.length === 0) return;
-
-  const maxCantidad = clusters[0].cantidad;
 
   clusters.forEach((cluster, idx) => {
     const esPrincipal = idx === 0 && cluster.cantidad >= 2;
@@ -1581,7 +1616,15 @@ function agregarNumeracionPaginas(doc) {
   doc.setTextColor(0, 0, 0);
 }
 
-async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tituloPersonalizado = null) {
+// 📄 DIBUJAR INFORME (CON REACOMODO LIMPIO SI NO HAY FECHA Y/O OBSERVACIÓN)
+async function dibujarInforme(
+  doc,
+  r,
+  logoBase64,
+  mostrarObservacion = true,
+  tituloPersonalizado = null,
+  mostrarFecha = true
+) {
   const pageWidth = 210;
   const marginX = 10;
   const contentWidth = pageWidth - marginX * 2;
@@ -1590,7 +1633,7 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   const colLeftValX = 31;
   const colLeftMaxWidth = colRightX - colLeftValX - 4;
   const colRightMaxWidth = marginX + contentWidth - colRightValX - 2;
-  const lineStep = 4.6;
+  const lineStep = 4.7;
 
   doc.setDrawColor(150);
   doc.setLineWidth(0.3);
@@ -1643,12 +1686,42 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
     ? doc.splitTextToSize(String(r.observacion || "Sin observaciones"), contentWidth - 8)
     : [];
 
-  const row1Height = Math.max(lineStep, lineStep);
-  const row2Height = Math.max(lineStep, lineStep);
-  const row3Height = Math.max(lineStep, tareaLines.length * lineStep);
-  const row4Height = Math.max(lineStep, lineStep);
+  // Construimos filas visibles según si se incluye Fecha o no:
+  // Con fecha:
+  //   Fila 1: Fecha | Empresa
+  //   Fila 2: Ruta | Subtramo
+  //   Fila 3: Tarea | Km
+  //   Fila 4: Sentido | (vacío)
+  // Sin fecha:
+  //   Fila 1: Ruta | Subtramo
+  //   Fila 2: Tarea | Km
+  //   Fila 3: Empresa | Sentido
+  const filasCampos = mostrarFecha
+    ? [
+        { leftLabel: "Fecha:", leftVal: r.fecha, rightLabel: "Empresa:", rightVal: r.empresa },
+        { leftLabel: "Ruta:", leftVal: r.ruta, rightLabel: "Subtramo:", rightVal: r.subtramo },
+        { leftLabel: "Tarea:", leftVal: r.tarea, rightLabel: "Km:", rightVal: r.km },
+        { leftLabel: "Sentido:", leftVal: r.sentido, rightLabel: "", rightVal: "" }
+      ]
+    : [
+        { leftLabel: "Ruta:", leftVal: r.ruta, rightLabel: "Subtramo:", rightVal: r.subtramo },
+        { leftLabel: "Tarea:", leftVal: r.tarea, rightLabel: "Km:", rightVal: r.km },
+        { leftLabel: "Empresa:", leftVal: r.empresa, rightLabel: "Sentido:", rightVal: r.sentido }
+      ];
 
-  const camposBaseHeight = 9.5 + row1Height + row2Height + row3Height + row4Height + 2.5;
+  const alturasFilas = filasCampos.map((fila) => {
+    const leftLines = fila.leftLabel ? doc.splitTextToSize(String(fila.leftVal || "-"), colLeftMaxWidth) : [];
+    const rightLines = fila.rightLabel ? doc.splitTextToSize(String(fila.rightVal || "-"), colRightMaxWidth) : [];
+    const maxLineas = Math.max(1, leftLines.length, rightLines.length);
+    return {
+      leftLines,
+      rightLines,
+      height: maxLineas * lineStep
+    };
+  });
+
+  const sumaAlturasFilas = alturasFilas.reduce((acc, f) => acc + f.height, 0);
+  const camposBaseHeight = 9.5 + sumaAlturasFilas + (mostrarObservacion ? 2.5 : 3.5);
   const obsBlockHeight = mostrarObservacion ? (6.5 + obsLines.length * 4.3 + 5.5) : 0;
   const datosBoxHeight = camposBaseHeight + obsBlockHeight;
 
@@ -1665,29 +1738,20 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   let curY = y + 11.5;
   doc.setFontSize(9.5);
 
-  const dibujarCampo = (etiqueta, valor, xLabel, xVal, maxW, yPos) => {
+  const dibujarLineasCampo = (etiqueta, lineas, xLabel, xVal, yPos) => {
+    if (!etiqueta) return;
     doc.setFont(undefined, "bold");
     doc.text(etiqueta, xLabel, yPos);
     doc.setFont(undefined, "normal");
-    const lineas = doc.splitTextToSize(String(valor || "-"), maxW);
     doc.text(lineas, xVal, yPos);
-    return lineas.length * lineStep;
   };
 
-  dibujarCampo("Fecha:", r.fecha, marginX + 3, colLeftValX, colLeftMaxWidth, curY);
-  dibujarCampo("Empresa:", r.empresa, colRightX, colRightValX, colRightMaxWidth, curY);
-  curY += row1Height;
-
-  dibujarCampo("Ruta:", r.ruta, marginX + 3, colLeftValX, colLeftMaxWidth, curY);
-  dibujarCampo("Subtramo:", r.subtramo, colRightX, colRightValX, colRightMaxWidth, curY);
-  curY += row2Height;
-
-  dibujarCampo("Tarea:", r.tarea, marginX + 3, colLeftValX, colLeftMaxWidth, curY);
-  dibujarCampo("Km:", r.km, colRightX, colRightValX, colRightMaxWidth, curY);
-  curY += row3Height;
-
-  dibujarCampo("Sentido:", r.sentido, marginX + 3, colLeftValX, colLeftMaxWidth, curY);
-  curY += row4Height;
+  filasCampos.forEach((fila, idx) => {
+    const infoAltura = alturasFilas[idx];
+    dibujarLineasCampo(fila.leftLabel, infoAltura.leftLines, marginX + 3, colLeftValX, curY);
+    dibujarLineasCampo(fila.rightLabel, infoAltura.rightLines, colRightX, colRightValX, curY);
+    curY += infoAltura.height;
+  });
 
   if (mostrarObservacion) {
     curY += 1.5;
@@ -1740,23 +1804,23 @@ async function dibujarInforme(doc, r, logoBase64, mostrarObservacion = true, tit
   if (totalFotos === 1) {
     singleCentered = true;
     if (mayoriaVertical) {
-      boxHeight = Math.min(125, Math.max(85, availableHeight - 4));
+      boxHeight = Math.min(132, Math.max(85, availableHeight - 4));
       boxWidth = Math.min(contentWidth * 0.65, boxHeight * 0.78);
     } else {
       boxWidth = contentWidth * 0.92;
-      boxHeight = Math.min(125, Math.max(75, availableHeight - 4));
+      boxHeight = Math.min(132, Math.max(75, availableHeight - 4));
     }
     rowStep = boxHeight + gap;
   } else if (totalFotos === 2) {
-    boxHeight = Math.min(92, Math.max(62, availableHeight - 4));
+    boxHeight = Math.min(98, Math.max(62, availableHeight - 4));
     if (mayoriaVertical) {
       boxWidth = Math.min((contentWidth - gap) / 2, boxHeight * 0.85);
     }
     rowStep = boxHeight + gap;
   } else {
     boxHeight = mayoriaVertical
-      ? Math.min(82, Math.max(62, Math.floor((availableHeight - gap) / 2)))
-      : Math.min(76, Math.max(54, Math.floor((availableHeight - gap) / 2)));
+      ? Math.min(86, Math.max(62, Math.floor((availableHeight - gap) / 2)))
+      : Math.min(80, Math.max(54, Math.floor((availableHeight - gap) / 2)));
     rowStep = boxHeight + gap;
   }
 
@@ -1839,7 +1903,7 @@ async function generarPDF(id) {
   const logoUrl = await obtenerLogo();
   const logoBase64 = logoUrl ? await getBase64ImageFromURL(logoUrl) : null;
 
-  await dibujarInforme(doc, r, logoBase64, mostrarObs, tituloPDF);
+  await dibujarInforme(doc, r, logoBase64, mostrarObs, tituloPDF, true);
   agregarNumeracionPaginas(doc);
   doc.save(`informe_${r.fecha}.pdf`);
 }
@@ -1864,7 +1928,7 @@ async function generarPDFMultiple() {
     if (!r) continue;
     if (!first) doc.addPage();
 
-    await dibujarInforme(doc, r, logoBase64, mostrarObsGlobal, tituloPDF);
+    await dibujarInforme(doc, r, logoBase64, mostrarObsGlobal, tituloPDF, true);
     first = false;
   }
   agregarNumeracionPaginas(doc);
@@ -1933,7 +1997,8 @@ async function generarPDFRangoFechas() {
       return;
     }
 
-    const mostrarObsGlobal = document.getElementById("chkGlobalObservacion").checked;
+    const incluirObsRango = document.getElementById("chkRangoIncluirObservacion")?.checked ?? true;
+    const incluirFechaRango = document.getElementById("chkRangoIncluirFecha")?.checked ?? true;
     const tituloPDF = obtenerTituloInformePDF();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
@@ -1944,7 +2009,7 @@ async function generarPDFRangoFechas() {
     let first = true;
     for (const r of registros) {
       if (!first) doc.addPage();
-      await dibujarInforme(doc, r, logoBase64, mostrarObsGlobal, tituloPDF);
+      await dibujarInforme(doc, r, logoBase64, incluirObsRango, tituloPDF, incluirFechaRango);
       first = false;
     }
 
@@ -2101,6 +2166,7 @@ document.getElementById("filterObservacion")?.addEventListener("keydown", (e) =>
 
 async function inicializar() {
   inicializarTituloInformePDF();
+  inicializarOpcionesRangoPDF();
   inicializarPreferenciaFotosMapa();
   inicializarTipoMapaVisor();
   const session = await obtenerSesionSegura();
