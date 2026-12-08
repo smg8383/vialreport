@@ -243,11 +243,15 @@
     }
 
     #mapaTramosAvance {
-      height: 360px;
+      height: 440px;
       width: 100%;
       border-radius: 10px;
       border: 1px solid #dee2e6;
       z-index: 1;
+    }
+
+    body.modo-mapa-dedicado #mapaTramosAvance {
+      height: 540px;
     }
 
     @media (max-width: 575.98px) {
@@ -300,11 +304,14 @@
       </span>
       <div class="ms-2 lh-sm text-truncate">
         <span class="fw-bold text-primary fs-6">VIAL REPORT</span><br>
-        <small class="text-muted fw-semibold d-block text-truncate" style="font-size: 11px;">Control y Avances</small>
+        <small id="subtituloNavbarModo" class="text-muted fw-semibold d-block text-truncate" style="font-size: 11px;">Control y Avances</small>
       </div>
     </a>
 
     <div class="d-flex align-items-center gap-1 flex-shrink-0">
+      <a href="visor-partes.html" id="btnVolverPanelPrincipal" class="btn btn-outline-secondary btn-sm rounded-pill px-2 px-sm-3 fw-semibold d-none">
+        <i class="bi bi-arrow-left"></i> <span class="d-none d-sm-inline">Panel</span>
+      </a>
       <a href="parte-diario.html" class="btn btn-primary btn-sm rounded-pill px-2 px-sm-3 fw-semibold">
         <i class="bi bi-plus-circle"></i> <span class="d-none d-sm-inline">Nuevo Parte</span>
       </a>
@@ -321,7 +328,7 @@
 <div class="container-fluid px-3 px-md-4" style="max-width: 1320px;">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-      <h2 class="fw-bold fs-4 text-dark m-0">
+      <h2 id="tituloPaginaVisor" class="fw-bold fs-4 text-dark m-0">
         <i class="bi bi-speedometer2 text-primary"></i> Panel de Control y Avances
       </h2>
       <small id="subtituloOrg" class="text-muted">Cargando organización...</small>
@@ -339,6 +346,9 @@
         <button type="button" id="btnVistaTarjetas" class="btn btn-outline-primary fw-semibold">
           <i class="bi bi-grid-3x2-gap"></i> Tarjetas
         </button>
+        <button type="button" id="btnVistaMapaAvance" class="btn btn-outline-primary fw-semibold" title="Abrir Mapa de avance en una nueva pestaña">
+          <i class="bi bi-map"></i> Mapa de avance <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 11px;"></i>
+        </button>
       </div>
 
       <button type="button" id="btnExportarCSV" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold">
@@ -347,217 +357,220 @@
     </div>
   </div>
 
-  <!-- Estado general de partes filtrados (oculto) -->
-  <div id="filaKpisEstado" class="row g-3 mb-3 d-none">
-    <div class="col-6 col-md-4">
-      <div class="card kpi-card h-100">
-        <div class="card-body py-3">
-          <div class="text-muted small fw-semibold">Partes filtrados</div>
-          <div id="kpiTotal" class="fs-4 fw-bold text-primary">0</div>
+  <!-- Contenedor principal del panel (se oculta si se abre la pestaña dedicada ?modo=mapa_avance) -->
+  <div id="seccionPanelGeneral">
+    <!-- Estado general de partes filtrados (oculto) -->
+    <div id="filaKpisEstado" class="row g-3 mb-3 d-none">
+      <div class="col-6 col-md-4">
+        <div class="card kpi-card h-100">
+          <div class="card-body py-3">
+            <div class="text-muted small fw-semibold">Partes filtrados</div>
+            <div id="kpiTotal" class="fs-4 fw-bold text-primary">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-6 col-md-4">
+        <div class="card kpi-card h-100" style="border-left-color: #198754;">
+          <div class="card-body py-3">
+            <div class="text-muted small fw-semibold">Finalizados</div>
+            <div id="kpiFinalizados" class="fs-4 fw-bold text-success">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-md-4">
+        <div class="card kpi-card h-100" style="border-left-color: #ffc107;">
+          <div class="card-body py-3">
+            <div class="text-muted small fw-semibold">En ejecución / Parc.</div>
+            <div id="kpiActivos" class="fs-4 fw-bold text-warning">0</div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="col-6 col-md-4">
-      <div class="card kpi-card h-100" style="border-left-color: #198754;">
-        <div class="card-body py-3">
-          <div class="text-muted small fw-semibold">Finalizados</div>
-          <div id="kpiFinalizados" class="fs-4 fw-bold text-success">0</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="col-12 col-md-4">
-      <div class="card kpi-card h-100" style="border-left-color: #ffc107;">
-        <div class="card-body py-3">
-          <div class="text-muted small fw-semibold">En ejecución / Parc.</div>
-          <div id="kpiActivos" class="fs-4 fw-bold text-warning">0</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Encabezado y controles de KPIs puntuales configurables -->
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-    <span class="small fw-bold text-secondary text-uppercase">
-      <i class="bi bi-speedometer2 text-primary me-1"></i> Resumen de indicadores configurables
-    </span>
-    <div class="d-flex gap-2">
-      <button type="button" id="btnRestaurarKPIs" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-        Restaurar
-      </button>
-      <button type="button" id="btnConfigKPIs" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalConfigKPIs">
-        <i class="bi bi-sliders"></i> Configurar KPIs
-      </button>
-    </div>
-  </div>
-
-  <!-- 6 Tarjetas KPI configurables -->
-  <div id="gridKPIsPuntuales" class="row g-2 g-sm-3 mb-3"></div>
-
-  <!-- Contexto puntual de la selección filtrada -->
-  <div class="card mb-3">
-    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
-      <span class="fw-semibold text-secondary">
-        <i class="bi bi-funnel text-primary me-1"></i> Alcance de la selección:
+    <!-- Encabezado y controles de KPIs puntuales configurables -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <span class="small fw-bold text-secondary text-uppercase">
+        <i class="bi bi-speedometer2 text-primary me-1"></i> Resumen de indicadores configurables
       </span>
-      <span id="kpiContextoSeleccion" class="fw-semibold text-dark">
-        0 empresa(s) · 0 tarea(s) · Frentes: —
-      </span>
-    </div>
-  </div>
-
-  <!-- Último parte cargado por empresa (colapsado por defecto) -->
-  <div class="card mb-3">
-    <div class="card-body py-2 px-3">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span class="small fw-bold text-secondary">
-          <i class="bi bi-calendar-check text-primary me-1"></i> Último parte cargado por empresa
-        </span>
-        <div class="d-flex align-items-center gap-2">
-          <small class="text-muted d-none d-sm-inline">Referencia de carga más reciente</small>
-          <button type="button" id="btnToggleUltimosPartes" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
-            <i class="bi bi-chevron-down"></i> Mostrar
-          </button>
-        </div>
-      </div>
-      <div id="contenedorUltimosPartesEmpresa" class="d-flex flex-wrap gap-2 mt-2 d-none">
-        <span class="text-muted small">Sin registros cargados.</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- Filtros -->
-  <div class="card mb-4">
-    <div class="card-body p-3">
-      <div class="row g-2">
-        <div class="col-6 col-md-2">
-          <label for="filtroDesde" class="form-label small fw-semibold mb-1">Desde</label>
-          <input type="date" id="filtroDesde" class="form-control form-control-sm">
-        </div>
-
-        <div class="col-6 col-md-2">
-          <label for="filtroHasta" class="form-label small fw-semibold mb-1">Hasta</label>
-          <input type="date" id="filtroHasta" class="form-control form-control-sm">
-        </div>
-
-        <div class="col-6 col-md-2">
-          <label for="filtroEmpresa" class="form-label small fw-semibold mb-1">Empresa</label>
-          <select id="filtroEmpresa" class="form-select form-select-sm">
-            <option value="">Todas</option>
-          </select>
-        </div>
-
-        <div class="col-6 col-md-2">
-          <label for="filtroFrente" class="form-label small fw-semibold mb-1">Frente</label>
-          <select id="filtroFrente" class="form-select form-select-sm">
-            <option value="">Todos</option>
-            <option value="Obra">Obra</option>
-            <option value="Peaje">Peaje</option>
-          </select>
-        </div>
-
-        <div class="col-6 col-md-2">
-          <label for="filtroRuta" class="form-label small fw-semibold mb-1">Ruta</label>
-          <select id="filtroRuta" class="form-select form-select-sm">
-            <option value="">Todas</option>
-          </select>
-        </div>
-
-        <div class="col-6 col-md-2">
-          <label for="filtroSubtramo" class="form-label small fw-semibold mb-1">Subtramo</label>
-          <select id="filtroSubtramo" class="form-select form-select-sm">
-            <option value="">Todas</option>
-          </select>
-        </div>
-
-        <div class="col-6 col-md-2">
-          <label for="filtroEstado" class="form-label small fw-semibold mb-1">Estado</label>
-          <select id="filtroEstado" class="form-select form-select-sm">
-            <option value="">Todos</option>
-            <option value="En ejecución">En ejecución</option>
-            <option value="Finalizada">Finalizada</option>
-            <option value="Parcial / Pendiente">Parcial / Pendiente</option>
-          </select>
-        </div>
-
-        <div class="col-6 col-md-3">
-          <label for="filtroTarea" class="form-label small fw-semibold mb-1">Tarea</label>
-          <select id="filtroTarea" class="form-select form-select-sm">
-            <option value="">Todas</option>
-          </select>
-        </div>
-
-        <div class="col-12 col-md-5">
-          <label for="filtroTexto" class="form-label small fw-semibold mb-1">Buscar</label>
-          <input type="text" id="filtroTexto" class="form-control form-control-sm" placeholder="Km, observación, empresa, sentido, frente...">
-        </div>
-
-        <div class="col-12 col-md-2 d-flex align-items-end">
-          <button type="button" id="btnLimpiarFiltros" class="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-semibold">
-            <i class="bi bi-eraser"></i> Limpiar filtros
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Cuadro Resumen: Tareas ejecutadas por empresa y cantidades realizadas -->
-  <div class="card mb-4">
-    <div class="card-body p-3">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <div>
-          <h6 class="fw-bold text-dark m-0">
-            <i class="bi bi-grid-3x3-gap-fill text-primary me-1"></i> Resumen de Tareas por Empresa (Cantidades Realizadas)
-          </h6>
-          <small class="text-muted">Avance acumulado por empresa y frente de obra según selección actual</small>
-        </div>
-        <button type="button" id="btnToggleResumen" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
-          <i class="bi bi-chevron-up"></i> Ocultar
+      <div class="d-flex gap-2">
+        <button type="button" id="btnRestaurarKPIs" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+          Restaurar
+        </button>
+        <button type="button" id="btnConfigKPIs" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalConfigKPIs">
+          <i class="bi bi-sliders"></i> Configurar KPIs
         </button>
       </div>
+    </div>
 
-      <div id="contenedorResumenTareas" class="table-responsive mt-2">
-        <div class="text-muted small py-2">Sin datos para resumir.</div>
+    <!-- 6 Tarjetas KPI configurables -->
+    <div id="gridKPIsPuntuales" class="row g-2 g-sm-3 mb-3"></div>
+
+    <!-- Contexto puntual de la selección filtrada -->
+    <div class="card mb-3">
+      <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+        <span class="fw-semibold text-secondary">
+          <i class="bi bi-funnel text-primary me-1"></i> Alcance de la selección:
+        </span>
+        <span id="kpiContextoSeleccion" class="fw-semibold text-dark">
+          0 empresa(s) · 0 tarea(s) · Frentes: —
+        </span>
       </div>
     </div>
-  </div>
 
-  <!-- Cuadro Porcentaje de Avance por Kilómetro por Tarea (Solo Obra, siempre visible por defecto) -->
-  <div class="card mb-4">
-    <div class="card-body p-3">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <div>
-          <h6 class="fw-bold text-dark m-0">
-            <i class="bi bi-rulers text-primary me-1"></i> Porcentaje de Avance por Kilómetro por Tarea (Obra)
-          </h6>
-          <small class="text-muted">
-            Solo frente Obra · Longitud total de referencia: RN 16 = 211,200 km (0,000–211,200) · RN 12 = 335,490 km (871,200–1.206,690).
-          </small>
+    <!-- Último parte cargado por empresa (colapsado por defecto) -->
+    <div class="card mb-3">
+      <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span class="small fw-bold text-secondary">
+            <i class="bi bi-calendar-check text-primary me-1"></i> Último parte cargado por empresa
+          </span>
+          <div class="d-flex align-items-center gap-2">
+            <small class="text-muted d-none d-sm-inline">Referencia de carga más reciente</small>
+            <button type="button" id="btnToggleUltimosPartes" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+              <i class="bi bi-chevron-down"></i> Mostrar
+            </button>
+          </div>
         </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <button type="button" id="btnToggleAclaracionKm" class="btn btn-outline-info btn-sm rounded-pill px-3 fw-semibold">
-            <i class="bi bi-info-circle"></i> Ver aclaración
-          </button>
-          <button type="button" id="btnToggleAvanceKm" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+        <div id="contenedorUltimosPartesEmpresa" class="d-flex flex-wrap gap-2 mt-2 d-none">
+          <span class="text-muted small">Sin registros cargados.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card mb-4">
+      <div class="card-body p-3">
+        <div class="row g-2">
+          <div class="col-6 col-md-2">
+            <label for="filtroDesde" class="form-label small fw-semibold mb-1">Desde</label>
+            <input type="date" id="filtroDesde" class="form-control form-control-sm">
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="filtroHasta" class="form-label small fw-semibold mb-1">Hasta</label>
+            <input type="date" id="filtroHasta" class="form-control form-control-sm">
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="filtroEmpresa" class="form-label small fw-semibold mb-1">Empresa</label>
+            <select id="filtroEmpresa" class="form-select form-select-sm">
+              <option value="">Todas</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="filtroFrente" class="form-label small fw-semibold mb-1">Frente</label>
+            <select id="filtroFrente" class="form-select form-select-sm">
+              <option value="">Todos</option>
+              <option value="Obra">Obra</option>
+              <option value="Peaje">Peaje</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="filtroRuta" class="form-label small fw-semibold mb-1">Ruta</label>
+            <select id="filtroRuta" class="form-select form-select-sm">
+              <option value="">Todas</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="filtroSubtramo" class="form-label small fw-semibold mb-1">Subtramo</label>
+            <select id="filtroSubtramo" class="form-select form-select-sm">
+              <option value="">Todas</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="filtroEstado" class="form-label small fw-semibold mb-1">Estado</label>
+            <select id="filtroEstado" class="form-select form-select-sm">
+              <option value="">Todos</option>
+              <option value="En ejecución">En ejecución</option>
+              <option value="Finalizada">Finalizada</option>
+              <option value="Parcial / Pendiente">Parcial / Pendiente</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-md-3">
+            <label for="filtroTarea" class="form-label small fw-semibold mb-1">Tarea</label>
+            <select id="filtroTarea" class="form-select form-select-sm">
+              <option value="">Todas</option>
+            </select>
+          </div>
+
+          <div class="col-12 col-md-5">
+            <label for="filtroTexto" class="form-label small fw-semibold mb-1">Buscar</label>
+            <input type="text" id="filtroTexto" class="form-control form-control-sm" placeholder="Km, observación, empresa, sentido, frente...">
+          </div>
+
+          <div class="col-12 col-md-2 d-flex align-items-end">
+            <button type="button" id="btnLimpiarFiltros" class="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-semibold">
+              <i class="bi bi-eraser"></i> Limpiar filtros
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cuadro Resumen: Tareas ejecutadas por empresa y cantidades realizadas -->
+    <div class="card mb-4">
+      <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <h6 class="fw-bold text-dark m-0">
+              <i class="bi bi-grid-3x3-gap-fill text-primary me-1"></i> Resumen de Tareas por Empresa (Cantidades Realizadas)
+            </h6>
+            <small class="text-muted">Avance acumulado por empresa y frente de obra según selección actual</small>
+          </div>
+          <button type="button" id="btnToggleResumen" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
             <i class="bi bi-chevron-up"></i> Ocultar
           </button>
         </div>
-      </div>
 
-      <div id="contenedorAclaracionKm" class="bg-light border rounded-3 p-2 mb-2 d-none text-muted" style="font-size: 11px; line-height: 1.35;">
-        <i class="bi bi-info-circle text-info me-1"></i>
-        <strong>Aclaración:</strong> Se agrupa por franjas de 1 km y se toma <code>max - min</code>; si no hay diferencia <code>min/max</code> (por ejemplo, un solo punto o día como <code>Km 0,500</code> con un bache de <code>20 m × 5 m</code>), se toma como parcial la longitud de la tarea en km (<code>largo_m / 1.000</code>), acumulando por empresa. El <strong>% Avance por km</strong> resulta de dividir los km cerrados acumulados sobre la longitud total de la ruta en km (<code>(Km cerrados / Total km ruta) × 100</code>, con <code>211,200 km</code> en RN 16 y <code>335,490 km</code> en RN 12); si coinciden varias empresas en el mismo ítem, se suman los km de cada una sobre el total de la ruta.
+        <div id="contenedorResumenTareas" class="table-responsive mt-2">
+          <div class="text-muted small py-2">Sin datos para resumir.</div>
+        </div>
       </div>
+    </div>
 
-      <div id="contenedorAvanceKmTareas" class="table-responsive mt-2">
-        <div class="text-muted small py-2">Sin datos para calcular avance por km.</div>
+    <!-- Cuadro Porcentaje de Avance por Kilómetro por Tarea (Solo Obra, siempre visible por defecto) -->
+    <div class="card mb-4">
+      <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <h6 class="fw-bold text-dark m-0">
+              <i class="bi bi-rulers text-primary me-1"></i> Porcentaje de Avance por Kilómetro por Tarea (Obra)
+            </h6>
+            <small class="text-muted">
+              Solo frente Obra · Longitud total de referencia: RN 16 = 211,200 km (0,000–211,200) · RN 12 = 335,490 km (871,200–1.206,690).
+            </small>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" id="btnToggleAclaracionKm" class="btn btn-outline-info btn-sm rounded-pill px-3 fw-semibold">
+              <i class="bi bi-info-circle"></i> Ver aclaración
+            </button>
+            <button type="button" id="btnToggleAvanceKm" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+              <i class="bi bi-chevron-up"></i> Ocultar
+            </button>
+          </div>
+        </div>
+
+        <div id="contenedorAclaracionKm" class="bg-light border rounded-3 p-2 mb-2 d-none text-muted" style="font-size: 11px; line-height: 1.35;">
+          <i class="bi bi-info-circle text-info me-1"></i>
+          <strong>Aclaración:</strong> Se agrupa por franjas de 1 km y se toma <code>max - min</code>; si no hay diferencia <code>min/max</code> (por ejemplo, un solo punto o día como <code>Km 0,500</code> con un bache de <code>20 m × 5 m</code>), se toma como parcial la longitud de la tarea en km (<code>largo_m / 1.000</code>), acumulando por empresa. El <strong>% Avance por km</strong> resulta de dividir los km cerrados acumulados sobre la longitud total de la ruta en km (<code>(Km cerrados / Total km ruta) × 100</code>, con <code>211,200 km</code> en RN 16 y <code>335,490 km</code> en RN 12); si coinciden varias empresas en el mismo ítem, se suman los km de cada una sobre el total de la ruta.
+        </div>
+
+        <div id="contenedorAvanceKmTareas" class="table-responsive mt-2">
+          <div class="text-muted small py-2">Sin datos para calcular avance por km.</div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Mapa de Tramos Totales (RN 12 / RN 16) y Avance según partes_diarios -->
-  <div class="card mb-4">
+  <!-- Sección de Mapa de Tramos y Avance (visible siempre en ?modo=mapa_avance o integrada en el panel) -->
+  <div id="seccionMapaAvance" class="card mb-4">
     <div class="card-body p-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
@@ -586,12 +599,53 @@
         </div>
       </div>
 
+      <!-- Filtros específicos de Fecha y Tarea / Subtarea para el Mapa de Avance -->
+      <div id="barraFiltrosMapaAvance" class="bg-light border rounded-3 p-2 mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-6 col-md-2">
+            <label for="mapaFiltroDesde" class="form-label small fw-semibold mb-1">Fecha desde</label>
+            <input type="date" id="mapaFiltroDesde" class="form-control form-control-sm">
+          </div>
+
+          <div class="col-6 col-md-2">
+            <label for="mapaFiltroHasta" class="form-label small fw-semibold mb-1">Fecha hasta</label>
+            <input type="date" id="mapaFiltroHasta" class="form-control form-control-sm">
+          </div>
+
+          <div class="col-12 col-md-4">
+            <label for="mapaFiltroTarea" class="form-label small fw-semibold mb-1">Tarea</label>
+            <select id="mapaFiltroTarea" class="form-select form-select-sm">
+              <option value="">Todas las tareas</option>
+            </select>
+          </div>
+
+          <div class="col-8 col-md-2">
+            <label for="mapaFiltroSubtarea" class="form-label small fw-semibold mb-1">Subtarea / detalle</label>
+            <input type="text" id="mapaFiltroSubtarea" class="form-control form-control-sm" placeholder="Ej: Bacheo Profundo, H30...">
+          </div>
+
+          <div class="col-4 col-md-2 d-flex gap-1">
+            <button type="button" id="btnLimpiarFiltrosMapa" class="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-semibold">
+              <i class="bi bi-eraser"></i> Limpiar
+            </button>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top small">
+          <span id="resumenMapaFiltro" class="text-secondary fw-semibold">Mostrando 0 parte(s) en el mapa</span>
+          <span id="resumenMapaTareasDias" class="text-muted"></span>
+        </div>
+      </div>
+
       <div id="mapaTramosAvance"></div>
+
+      <!-- Resumen rápido por Fecha o por Tarea de lo filtrado en el mapa -->
+      <div id="resumenDesgloseMapaAvance" class="row g-2 mt-3"></div>
     </div>
   </div>
 
-  <!-- Listado de Partes Diarios (Tabla primero, siempre visible) -->
-  <div class="card">
+  <!-- Listado de Partes Diarios (Tabla primero, siempre visible en el panel principal) -->
+  <div id="seccionListadoPartes" class="card">
     <div class="card-body p-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
@@ -773,6 +827,8 @@ const STORAGE_KEY_KPIS = "vial_report_kpis_puntuales_v2";
 const STORAGE_KEY_MAPA_TIPO_VISOR = "vialReportTipoMapaVisorPartes";
 const STORAGE_KEY_MAPA_AVANCE_VISOR = "vialReportAvanceMapaVisorPartes";
 
+const MODO_SOLO_MAPA_AVANCE = new URLSearchParams(window.location.search).get("modo") === "mapa_avance";
+
 // Rangos exactos de tramos a ejecutar por ruta
 const RANGOS_TRAMOS_PROYECTO = {
   "12": [{ desdeKm: 871.200, hastaKm: 1206.690, label: "RN 12" }],
@@ -859,7 +915,7 @@ let capaVisorCalles = null;
 let capaVisorSatelital = null;
 let capaVisorTramos = null;
 let capaVisorAvance = null;
-let modoAvanceVisorActivo = false;
+let modoAvanceVisorActivo = true;
 
 function escapeHTML(str) {
   return String(str ?? "")
@@ -1158,8 +1214,19 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 }
 
 // =========================================================
-// 🗺️ MAPA DE TRAMOS (RN 12 / RN 16) + AVANCE (partes_diarios)
+// 🗺️ MAPA DE TRAMOS (RN 12 / RN 16) + AVANCE (partes_diarios -> progresivas por KM)
 // =========================================================
+function esCoordenadaRegionValida(lat, lon) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    lat >= -32.0 &&
+    lat <= -23.5 &&
+    lon >= -65.0 &&
+    lon <= -54.5
+  );
+}
+
 async function cargarProgresivasParaMapa() {
   if (progresivasMapaCache.length > 0) return progresivasMapaCache;
 
@@ -1187,48 +1254,190 @@ async function cargarProgresivasParaMapa() {
   return progresivasMapaCache;
 }
 
-function obtenerProgresivasTramo(rutaCanon, desdeKm, hastaKm) {
-  const minK = Math.min(Number(desdeKm), Number(hastaKm));
-  const maxK = Math.max(Number(desdeKm), Number(hastaKm));
+function parsearProgMapa(val) {
+  if (val === null || val === undefined) return NaN;
+  if (typeof val === "number") return Number.isFinite(val) ? val : NaN;
+  const n = numRealOrNull(val);
+  return n !== null && Number.isFinite(n) ? n : NaN;
+}
 
+function obtenerTodasProgresivasRuta(rutaCanon) {
   return (progresivasMapaCache || [])
     .map((p) => {
-      const distNorm = String(p.distrito || "").toUpperCase();
+      const dist = String(p.distrito || "").toUpperCase();
       return {
         rutaCanon: extraerNumeroRutaCanonico(p.ruta),
-        progNum: Number(p.progresiva),
+        progNum: parsearProgMapa(p.progresiva),
         latNum: Number(p.latitud),
         lonNum: Number(p.longitud),
-        esBA: distNorm.includes("BUENOS AIRES")
+        esBA: dist.includes("BUENOS AIRES")
       };
     })
     .filter((p) =>
       p.rutaCanon === rutaCanon &&
       !p.esBA &&
-      Number.isFinite(p.progNum) &&
-      Number.isFinite(p.latNum) &&
-      Number.isFinite(p.lonNum) &&
-      p.progNum >= minK &&
-      p.progNum <= maxK
+      esCoordenadaRegionValida(p.latNum, p.lonNum)
     )
-    .sort((a, b) => a.progNum - b.progNum);
+    .sort((a, b) => {
+      if (Number.isFinite(a.progNum) && Number.isFinite(b.progNum)) {
+        return a.progNum - b.progNum;
+      }
+      return 0;
+    });
 }
 
-function buscarCoordPorRutaYKmVisor(rutaCanon, kmObjetivo) {
-  if (!Number.isFinite(kmObjetivo)) return null;
-  const lista = obtenerProgresivasTramo(rutaCanon, -99999, 99999);
-  if (!lista.length) return null;
+function obtenerProgresivasTramo(rutaCanon, desdeKm, hastaKm) {
+  const todas = obtenerTodasProgresivasRuta(rutaCanon);
+  if (!todas.length) return [];
 
+  const minK = Math.min(Number(desdeKm), Number(hastaKm));
+  const maxK = Math.max(Number(desdeKm), Number(hastaKm));
+
+  const enRango = todas.filter(
+    (p) => Number.isFinite(p.progNum) && p.progNum >= minK && p.progNum <= maxK
+  );
+
+  return enRango.length >= 2 ? enRango : todas;
+}
+
+// Busca la coordenada en tabla progresivas a partir de ruta + km (interpolando si hay vecinas)
+function buscarCoordPorRutaYKmVisor(rutaCanon, kmObjetivo) {
+  const lista = obtenerTodasProgresivasRuta(rutaCanon).filter((x) => Number.isFinite(x.progNum));
+  if (!lista.length || !Number.isFinite(kmObjetivo)) return null;
+
+  let inferior = null;
+  let superior = null;
   let mejor = null;
   let menorDiff = Infinity;
+
   for (const item of lista) {
     const diff = Math.abs(item.progNum - kmObjetivo);
     if (diff < menorDiff) {
       menorDiff = diff;
       mejor = item;
     }
+    if (item.progNum <= kmObjetivo && (!inferior || item.progNum >= inferior.progNum)) {
+      inferior = item;
+    }
+    if (item.progNum >= kmObjetivo && (!superior || item.progNum <= superior.progNum)) {
+      superior = item;
+    }
   }
-  return mejor ? [mejor.latNum, mejor.lonNum] : null;
+
+  if (inferior && superior && superior.progNum > inferior.progNum) {
+    const t = Math.min(1, Math.max(0, (kmObjetivo - inferior.progNum) / (superior.progNum - inferior.progNum)));
+    const latInterp = inferior.latNum + (superior.latNum - inferior.latNum) * t;
+    const lonInterp = inferior.lonNum + (superior.lonNum - inferior.lonNum) * t;
+    if (esCoordenadaRegionValida(latInterp, lonInterp)) {
+      return [latInterp, lonInterp];
+    }
+  }
+
+  if (inferior && Math.abs(kmObjetivo - inferior.progNum) <= 25) {
+    return [inferior.latNum, inferior.lonNum];
+  }
+  if (superior && Math.abs(superior.progNum - kmObjetivo) <= 25) {
+    return [superior.latNum, superior.lonNum];
+  }
+  if (mejor && menorDiff <= 25) {
+    return [mejor.latNum, mejor.lonNum];
+  }
+
+  return null;
+}
+
+function obtenerPartesFiltradosParaMapa(listaBase) {
+  const fDesde = (document.getElementById("mapaFiltroDesde")?.value || "").trim();
+  const fHasta = (document.getElementById("mapaFiltroHasta")?.value || "").trim();
+  const fTarea = (document.getElementById("mapaFiltroTarea")?.value || "").trim();
+  const fSubtareaNorm = normalizarBusqueda(document.getElementById("mapaFiltroSubtarea")?.value || "").trim();
+
+  return (listaBase || []).filter((p) => {
+    if (fDesde && (!p.fecha || p.fecha < fDesde)) return false;
+    if (fHasta && (!p.fecha || p.fecha > fHasta)) return false;
+    if (fTarea && (p.tarea || "").trim() !== fTarea) return false;
+    if (fSubtareaNorm) {
+      const bolsa = normalizarBusqueda([
+        p.subtramo,
+        p.observacion1,
+        p.observacion,
+        p.tarea
+      ].join(" "));
+      if (!bolsa.includes(fSubtareaNorm)) return false;
+    }
+    return true;
+  });
+}
+
+function poblarFiltroTareasMapa() {
+  const sel = document.getElementById("mapaFiltroTarea");
+  if (!sel) return;
+  const actual = sel.value;
+  const fuente = partesFiltrados.length ? partesFiltrados : todosLosPartes;
+  const tareas = Array.from(new Set((fuente || []).map(p => (p.tarea || "").trim()).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b));
+
+  sel.innerHTML = `<option value="">Todas las tareas</option>` +
+    tareas.map(t => `<option value="${escapeHTML(t)}">${escapeHTML(t)}</option>`).join("");
+
+  if (actual && tareas.includes(actual)) {
+    sel.value = actual;
+  }
+}
+
+function renderResumenDesgloseMapa(listaMapa) {
+  const cont = document.getElementById("resumenDesgloseMapaAvance");
+  const elCount = document.getElementById("resumenMapaFiltro");
+  const elMeta = document.getElementById("resumenMapaTareasDias");
+  if (!cont) return;
+
+  const diasSet = new Set();
+  const tareasMap = new Map();
+
+  (listaMapa || []).forEach((p) => {
+    const fKey = obtenerClaveFechaOrden(p.fecha);
+    if (fKey) diasSet.add(fKey);
+
+    const tNombre = (p.tarea || "SIN TAREA").trim();
+    if (!tareasMap.has(tNombre)) {
+      tareasMap.set(tNombre, { tarea: tNombre, count: 0, unidades: {} });
+    }
+    const tObj = tareasMap.get(tNombre);
+    tObj.count += 1;
+    const cant = extraerCantidadYUnidadParte(p);
+    if (cant) {
+      tObj.unidades[cant.unidad] = (tObj.unidades[cant.unidad] || 0) + cant.valor;
+    }
+  });
+
+  if (elCount) {
+    elCount.textContent = `Mostrando ${(listaMapa || []).length} parte(s) en el mapa`;
+  }
+  if (elMeta) {
+    elMeta.textContent = `${diasSet.size} día(s) · ${tareasMap.size} tarea(s)`;
+  }
+
+  const topTareas = Array.from(tareasMap.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  if (!topTareas.length) {
+    cont.innerHTML = `<div class="col-12 text-muted small">Sin registros en el mapa con el filtro actual.</div>`;
+    return;
+  }
+
+  cont.innerHTML = topTareas.map((t) => {
+    const cantTxt = formatearMapaUnidades(t.unidades) || `${t.count} parte(s)`;
+    return `
+      <div class="col-12 col-sm-6 col-md-4">
+        <div class="consulta-mini-kpi h-100">
+          <div class="small fw-bold text-dark text-truncate" title="${escapeHTML(t.tarea)}">${escapeHTML(t.tarea)}</div>
+          <div class="small text-primary fw-semibold mt-1">${escapeHTML(cantTxt)}</div>
+          <div class="text-muted" style="font-size: 11px;">${t.count} registro(s)</div>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 function renderizarTramosBaseVisor() {
@@ -1250,7 +1459,7 @@ function renderizarTramosBaseVisor() {
           L.polyline(coords, {
             color,
             weight: 5,
-            opacity: 0.88
+            opacity: 0.9
           }).bindPopup(
             `<b>RN N° ${escapeHTML(rutaCanon)}</b><br>` +
             `Tramo a ejecutar: <b>Km ${escapeHTML(fmtKm3(minK))} – ${escapeHTML(fmtKm3(maxK))}</b>`
@@ -1259,14 +1468,14 @@ function renderizarTramosBaseVisor() {
         allCoords.push(...coords);
       }
 
-      const ptIni = coords[0] || buscarCoordPorRutaYKmVisor(rutaCanon, minK);
-      const ptFin = coords[coords.length - 1] || buscarCoordPorRutaYKmVisor(rutaCanon, maxK);
+      const ptIni = buscarCoordPorRutaYKmVisor(rutaCanon, minK) || coords[0];
+      const ptFin = buscarCoordPorRutaYKmVisor(rutaCanon, maxK) || coords[coords.length - 1];
 
-      if (ptIni) {
+      if (ptIni && esCoordenadaRegionValida(ptIni[0], ptIni[1])) {
         capaVisorTramos.addLayer(
           L.circleMarker(ptIni, {
-            radius: 6,
-            color: "#fff",
+            radius: 6.5,
+            color: "#ffffff",
             weight: 2,
             fillColor: color,
             fillOpacity: 1
@@ -1275,11 +1484,11 @@ function renderizarTramosBaseVisor() {
         allCoords.push(ptIni);
       }
 
-      if (ptFin) {
+      if (ptFin && esCoordenadaRegionValida(ptFin[0], ptFin[1])) {
         capaVisorTramos.addLayer(
           L.circleMarker(ptFin, {
-            radius: 6,
-            color: "#fff",
+            radius: 6.5,
+            color: "#ffffff",
             weight: 2,
             fillColor: color,
             fillOpacity: 1
@@ -1290,8 +1499,10 @@ function renderizarTramosBaseVisor() {
     });
   });
 
-  if (allCoords.length > 0 && !modoAvanceVisorActivo) {
-    mapaVisorInstancia.fitBounds(allCoords, { padding: [30, 30], maxZoom: 13 });
+  if (allCoords.length >= 2 && !modoAvanceVisorActivo) {
+    mapaVisorInstancia.fitBounds(allCoords, { padding: [30, 30], maxZoom: 11 });
+  } else if (!modoAvanceVisorActivo) {
+    mapaVisorInstancia.setView([-27.4692, -58.8341], 9);
   }
 }
 
@@ -1315,18 +1526,16 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     const dentroTramo = tramosRuta.some((t) => {
       const minT = Math.min(Number(t.desdeKm), Number(t.hastaKm));
       const maxT = Math.max(Number(t.desdeKm), Number(t.hastaKm));
-      return maxKm >= minT && minKm <= maxT;
+      return maxKm >= minT - 1 && minKm <= maxT + 1;
     });
     if (tramosRuta.length > 0 && !dentroTramo) continue;
 
-    let lat = Number(p.latitud);
-    let lon = Number(p.longitud);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      const coord = buscarCoordPorRutaYKmVisor(rutaCanon, centroKm);
-      if (!coord) continue;
-      lat = coord[0];
-      lon = coord[1];
-    }
+    // Buscar coordenada en progresivas a partir de ruta + km
+    const coordProg = buscarCoordPorRutaYKmVisor(rutaCanon, centroKm);
+    if (!coordProg) continue;
+
+    const lat = coordProg[0];
+    const lon = coordProg[1];
 
     const cantItem = extraerCantidadYUnidadParte(p);
     const pesoCant = cantItem && cantItem.valor > 0 ? Math.min(15, Math.log10(cantItem.valor + 1) * 5) : 0;
@@ -1375,6 +1584,8 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
 
     const centroLat = grupo.reduce((acc, g) => acc + g.lat, 0) / grupo.length;
     const centroLon = grupo.reduce((acc, g) => acc + g.lon, 0) / grupo.length;
+    if (!esCoordenadaRegionValida(centroLat, centroLon)) continue;
+
     const minKmC = Math.min(...grupo.map((g) => g.minKm));
     const maxKmC = Math.max(...grupo.map((g) => g.maxKm));
     const kmsAcum = grupo.reduce((acc, g) => acc + g.spanKm, 0);
@@ -1442,8 +1653,10 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     boundsAvance.push([c.lat, c.lon]);
   });
 
-  if (boundsAvance.length > 0) {
-    mapaVisorInstancia.fitBounds(boundsAvance, { padding: [35, 35], maxZoom: 14 });
+  if (boundsAvance.length >= 2) {
+    mapaVisorInstancia.fitBounds(boundsAvance, { padding: [35, 35], maxZoom: 12 });
+  } else if (boundsAvance.length === 1) {
+    mapaVisorInstancia.setView(boundsAvance[0], 11);
   }
 }
 
@@ -1488,8 +1701,16 @@ async function actualizarMapaTramosYAvance(listaPartes) {
   const el = document.getElementById("mapaTramosAvance");
   if (!el) return;
 
+  poblarFiltroTareasMapa();
+  const listaMapa = obtenerPartesFiltradosParaMapa(listaPartes);
+  renderResumenDesgloseMapa(listaMapa);
+
   if (!mapaVisorInstancia) {
-    mapaVisorInstancia = L.map("mapaTramosAvance", { preferCanvas: true }).setView([-27.4692, -58.8341], 8);
+    mapaVisorInstancia = L.map("mapaTramosAvance", {
+      preferCanvas: true,
+      minZoom: 5
+    }).setView([-27.4692, -58.8341], 9);
+
     capaVisorCalles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "© OpenStreetMap contributors",
       updateWhenIdle: true,
@@ -1501,19 +1722,48 @@ async function actualizarMapaTramosYAvance(listaPartes) {
       updateWhenIdle: true,
       keepBuffer: 1
     });
+
+    capaVisorSatelital.on("tileerror", () => {
+      if (localStorage.getItem(STORAGE_KEY_MAPA_TIPO_VISOR) === "satelital") {
+        aplicarTipoMapaVisor("calles");
+      }
+    });
+
     capaVisorTramos = L.layerGroup().addTo(mapaVisorInstancia);
     capaVisorAvance = L.layerGroup().addTo(mapaVisorInstancia);
 
-    aplicarTipoMapaVisor(localStorage.getItem(STORAGE_KEY_MAPA_TIPO_VISOR) || "calles");
-    modoAvanceVisorActivo = localStorage.getItem(STORAGE_KEY_MAPA_AVANCE_VISOR) === "true";
+    const tipoGuardado = localStorage.getItem(STORAGE_KEY_MAPA_TIPO_VISOR) || "calles";
+    aplicarTipoMapaVisor(tipoGuardado);
+    const guardAvance = localStorage.getItem(STORAGE_KEY_MAPA_AVANCE_VISOR);
+    modoAvanceVisorActivo = guardAvance === null ? true : guardAvance === "true";
     aplicarEstadoBotonAvanceVisor();
   }
 
   await cargarProgresivasParaMapa();
   renderizarTramosBaseVisor();
-  renderizarAvanceSobreMapaVisor(listaPartes);
-  mapaVisorInstancia.invalidateSize();
+  renderizarAvanceSobreMapaVisor(listaMapa);
+  setTimeout(() => {
+    mapaVisorInstancia?.invalidateSize();
+  }, 150);
 }
+
+function abrirMapaAvanceEnNuevaPestana() {
+  const params = new URLSearchParams();
+  params.set("modo", "mapa_avance");
+
+  const desde = document.getElementById("filtroDesde")?.value;
+  const hasta = document.getElementById("filtroHasta")?.value;
+  const tarea = document.getElementById("filtroTarea")?.value;
+
+  if (desde) params.set("desde", desde);
+  if (hasta) params.set("hasta", hasta);
+  if (tarea) params.set("tarea", tarea);
+
+  const urlDestino = `visor-partes.html?${params.toString()}`;
+  window.open(urlDestino, "_blank", "noopener");
+}
+
+document.getElementById("btnVistaMapaAvance")?.addEventListener("click", abrirMapaAvanceEnNuevaPestana);
 
 document.getElementById("btnMapaCalles")?.addEventListener("click", () => {
   aplicarTipoMapaVisor("calles");
@@ -1528,6 +1778,21 @@ document.getElementById("btnMapaAvance")?.addEventListener("click", async () => 
   localStorage.setItem(STORAGE_KEY_MAPA_AVANCE_VISOR, String(modoAvanceVisorActivo));
   aplicarEstadoBotonAvanceVisor();
   await actualizarMapaTramosYAvance(partesFiltrados);
+});
+
+["mapaFiltroDesde", "mapaFiltroHasta", "mapaFiltroTarea", "mapaFiltroSubtarea"].forEach((id) => {
+  const el = document.getElementById(id);
+  el?.addEventListener(id === "mapaFiltroSubtarea" ? "input" : "change", () => {
+    actualizarMapaTramosYAvance(partesFiltrados);
+  });
+});
+
+document.getElementById("btnLimpiarFiltrosMapa")?.addEventListener("click", () => {
+  document.getElementById("mapaFiltroDesde").value = "";
+  document.getElementById("mapaFiltroHasta").value = "";
+  document.getElementById("mapaFiltroTarea").value = "";
+  document.getElementById("mapaFiltroSubtarea").value = "";
+  actualizarMapaTramosYAvance(partesFiltrados);
 });
 
 function badgeEstado(estado) {
@@ -1943,6 +2208,7 @@ function calcularKmPorFranjasDe1Km(empAcc) {
 
 function renderAvanceKmPorTarea(lista) {
   const cont = document.getElementById("contenedorAvanceKmTareas");
+  if (!cont) return;
   const listaObra = lista.filter((p) => normalizarFrente(p.frente) === "Obra" && !esParteDePeaje(p));
 
   if (!listaObra.length) {
@@ -2126,6 +2392,7 @@ function renderAvanceKmPorTarea(lista) {
 
 function renderResumenTareasPorEmpresa(lista) {
   const cont = document.getElementById("contenedorResumenTareas");
+  if (!cont) return;
   if (!lista.length) {
     cont.innerHTML = `<div class="text-muted small py-2">No hay registros filtrados para mostrar en el cuadro resumen.</div>`;
     return;
@@ -2468,8 +2735,11 @@ function actualizarKPIs(lista) {
   const tareasSet = new Set(lista.map(p => (p.tarea || "").trim()).filter(Boolean));
   const frentesSet = new Set(lista.map(p => normalizarFrente(p.frente)).filter(Boolean));
 
-  document.getElementById("kpiContextoSeleccion").textContent =
-    `${empresasSet.size} empresa(s) · ${tareasSet.size} tarea(s) · Frentes: ${Array.from(frentesSet).join(" / ") || "—"}`;
+  const ctxEl = document.getElementById("kpiContextoSeleccion");
+  if (ctxEl) {
+    ctxEl.textContent =
+      `${empresasSet.size} empresa(s) · ${tareasSet.size} tarea(s) · Frentes: ${Array.from(frentesSet).join(" / ") || "—"}`;
+  }
 }
 
 function resumenDimensionesChips(p) {
@@ -2485,6 +2755,7 @@ function resumenDimensionesChips(p) {
 
 function renderTarjetas(lista) {
   const cont = document.getElementById("vistaTarjetas");
+  if (!cont) return;
   if (!lista.length) {
     cont.innerHTML = "";
     return;
@@ -2506,12 +2777,6 @@ function renderTarjetas(lista) {
             <img src="${escapeHTML(url)}" class="thumb-img" alt="Foto ${idx + 1}" onclick="abrirDetalleParte('${escapeHTML(String(p.id))}')">
           `).join("")}
         </div>`
-      : "";
-
-    const mapaBtn = (p.latitud != null && p.longitud != null)
-      ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(p.latitud)},${encodeURIComponent(p.longitud)}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm rounded-pill px-2 py-1" title="Ver en Google Maps">
-          <i class="bi bi-geo-alt"></i>
-        </a>`
       : "";
 
     return `
@@ -2557,7 +2822,6 @@ function renderTarjetas(lista) {
                 <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-2 py-1" onclick="editarParte('${escapeHTML(String(p.id))}')">
                   <i class="bi bi-pencil"></i> Editar
                 </button>
-                ${mapaBtn}
               </div>
 
               <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-1" onclick="eliminarParte('${escapeHTML(String(p.id))}')" title="Eliminar">
@@ -2573,6 +2837,7 @@ function renderTarjetas(lista) {
 
 function renderTabla(lista) {
   const tbody = document.getElementById("cuerpoTablaPartes");
+  if (!tbody) return;
   if (!lista.length) {
     tbody.innerHTML = "";
     return;
@@ -2660,11 +2925,15 @@ window.abrirDetalleParte = function(id) {
       </div>`
     : `<p class="text-muted small mb-0">Sin fotografías adjuntas.</p>`;
 
-  const gpsHTML = (parte.latitud != null && parte.longitud != null)
-    ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(parte.latitud)},${encodeURIComponent(parte.longitud)}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm rounded-pill px-3">
-        <i class="bi bi-geo-alt-fill"></i> Abrir en Google Maps (${Number(parte.latitud).toFixed(5)}, ${Number(parte.longitud).toFixed(5)})
+  const rutaCanon = extraerNumeroRutaCanonico(parte.ruta || parte.subtramo || "");
+  const numsKm = extraerKmNumericosDeParte(parte);
+  const coordProg = numsKm.length ? buscarCoordPorRutaYKmVisor(rutaCanon, (Math.min(...numsKm) + Math.max(...numsKm)) / 2) : null;
+
+  const gpsHTML = coordProg
+    ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(coordProg[0])},${encodeURIComponent(coordProg[1])}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm rounded-pill px-3">
+        <i class="bi bi-geo-alt-fill"></i> Ver en Google Maps (${coordProg[0].toFixed(5)}, ${coordProg[1].toFixed(5)})
       </a>`
-    : `<span class="text-muted small">Sin coordenadas GPS</span>`;
+    : `<span class="text-muted small">Sin coordenada asociada en progresivas</span>`;
 
   document.getElementById("cuerpoModalDetalle").innerHTML = `
     <div class="row g-2 small mb-3">
@@ -2730,15 +2999,15 @@ window.eliminarParte = async function(id) {
 };
 
 function aplicarFiltros() {
-  const desde = document.getElementById("filtroDesde").value;
-  const hasta = document.getElementById("filtroHasta").value;
-  const empresa = document.getElementById("filtroEmpresa").value;
-  const frente = document.getElementById("filtroFrente").value;
-  const ruta = document.getElementById("filtroRuta").value;
-  const subtramo = document.getElementById("filtroSubtramo").value;
-  const estado = document.getElementById("filtroEstado").value;
-  const tarea = document.getElementById("filtroTarea").value;
-  const texto = (document.getElementById("filtroTexto").value || "").trim().toLowerCase();
+  const desde = document.getElementById("filtroDesde")?.value || "";
+  const hasta = document.getElementById("filtroHasta")?.value || "";
+  const empresa = document.getElementById("filtroEmpresa")?.value || "";
+  const frente = document.getElementById("filtroFrente")?.value || "";
+  const ruta = document.getElementById("filtroRuta")?.value || "";
+  const subtramo = document.getElementById("filtroSubtramo")?.value || "";
+  const estado = document.getElementById("filtroEstado")?.value || "";
+  const tarea = document.getElementById("filtroTarea")?.value || "";
+  const texto = (document.getElementById("filtroTexto")?.value || "").trim().toLowerCase();
 
   partesFiltrados = todosLosPartes.filter((p) => {
     if (desde && (!p.fecha || p.fecha < desde)) return false;
@@ -2771,11 +3040,13 @@ function aplicarFiltros() {
   });
 
   const estadoEl = document.getElementById("estadoLista");
-  if (!partesFiltrados.length) {
-    estadoEl.className = "alert alert-warning py-2 px-3 small";
-    estadoEl.textContent = "No hay partes diarios que coincidan con los filtros seleccionados.";
-  } else {
-    estadoEl.classList.add("d-none");
+  if (estadoEl) {
+    if (!partesFiltrados.length) {
+      estadoEl.className = "alert alert-warning py-2 px-3 small";
+      estadoEl.textContent = "No hay partes diarios que coincidan con los filtros seleccionados.";
+    } else {
+      estadoEl.classList.add("d-none");
+    }
   }
 
   actualizarKPIs(partesFiltrados);
@@ -2790,6 +3061,7 @@ function aplicarFiltros() {
 
 function poblarSelectFiltro(selectId, valores) {
   const sel = document.getElementById(selectId);
+  if (!sel) return;
   const actual = sel.value;
   const unicos = Array.from(new Set(valores.map(v => (v || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
@@ -2808,8 +3080,10 @@ function poblarSelectFiltro(selectId, valores) {
 
 async function cargarPartesDiarios() {
   const estadoEl = document.getElementById("estadoLista");
-  estadoEl.className = "alert alert-info py-2 px-3 small";
-  estadoEl.textContent = "Cargando partes diarios...";
+  if (estadoEl) {
+    estadoEl.className = "alert alert-info py-2 px-3 small";
+    estadoEl.textContent = "Cargando partes diarios...";
+  }
 
   let query = supabaseClient
     .from("partes_diarios")
@@ -2827,8 +3101,10 @@ async function cargarPartesDiarios() {
 
   if (error) {
     console.error("Error cargando partes diarios:", error);
-    estadoEl.className = "alert alert-danger py-2 px-3 small";
-    estadoEl.textContent = "Error al cargar partes diarios: " + error.message;
+    if (estadoEl) {
+      estadoEl.className = "alert alert-danger py-2 px-3 small";
+      estadoEl.textContent = "Error al cargar partes diarios: " + error.message;
+    }
     return;
   }
 
@@ -2838,6 +3114,17 @@ async function cargarPartesDiarios() {
   poblarSelectFiltro("filtroSubtramo", todosLosPartes.map(p => p.subtramo));
   poblarSelectFiltro("filtroTarea", todosLosPartes.map(p => p.tarea));
   poblarSelectConsultaKm();
+
+  // Si se abrió la pestaña dedicada ?modo=mapa_avance, aplicar parámetros iniciales si vienen en URL
+  if (MODO_SOLO_MAPA_AVANCE) {
+    const qParams = new URLSearchParams(window.location.search);
+    const qDesde = qParams.get("desde") || "";
+    const qHasta = qParams.get("hasta") || "";
+    const qTarea = qParams.get("tarea") || "";
+    if (qDesde) document.getElementById("mapaFiltroDesde").value = qDesde;
+    if (qHasta) document.getElementById("mapaFiltroHasta").value = qHasta;
+    if (qTarea) document.getElementById("mapaFiltroTarea").value = qTarea;
+  }
 
   aplicarFiltros();
 }
@@ -2852,7 +3139,7 @@ function exportarCSV() {
     "id", "fecha", "frente", "empresa", "ruta", "subtramo", "km", "sentido",
     "tarea", "largo_m", "ancho_m", "espesor_m", "superficie_m2", "volumen_m3",
     "cantidad_u", "avance_cantidad", "avance_unidad", "estado",
-    "observacion1", "observacion", "hoja_origen", "latitud", "longitud"
+    "observacion1", "observacion", "hoja_origen"
   ];
 
   const filas = partesFiltrados.map(p =>
@@ -2875,7 +3162,7 @@ function exportarCSV() {
 
 document.getElementById("modalConsultaKm").addEventListener("show.bs.modal", () => {
   poblarSelectConsultaKm();
-  const tareaVisor = document.getElementById("filtroTarea").value;
+  const tareaVisor = document.getElementById("filtroTarea")?.value || document.getElementById("mapaFiltroTarea")?.value || "";
   const tareaConsulta = document.getElementById("consultaTarea");
   if (tareaVisor && !tareaConsulta.value) {
     tareaConsulta.value = tareaVisor;
@@ -2888,10 +3175,10 @@ document.getElementById("formConsultaKm").addEventListener("submit", (e) => {
 });
 
 document.getElementById("btnCopiarFiltrosVisorConsulta").addEventListener("click", () => {
-  document.getElementById("consultaTarea").value = document.getElementById("filtroTarea").value;
-  document.getElementById("consultaRuta").value = document.getElementById("filtroRuta").value;
-  document.getElementById("consultaSubtramo").value = document.getElementById("filtroSubtramo").value;
-  document.getElementById("consultaEmpresa").value = document.getElementById("filtroEmpresa").value;
+  document.getElementById("consultaTarea").value = document.getElementById("filtroTarea")?.value || "";
+  document.getElementById("consultaRuta").value = document.getElementById("filtroRuta")?.value || "";
+  document.getElementById("consultaSubtramo").value = document.getElementById("filtroSubtramo")?.value || "";
+  document.getElementById("consultaEmpresa").value = document.getElementById("filtroEmpresa")?.value || "";
   ejecutarConsultaKm();
 });
 
@@ -2975,7 +3262,7 @@ document.getElementById("btnVistaTarjetas").addEventListener("click", () => {
   "filtroTexto"
 ].forEach((id) => {
   const el = document.getElementById(id);
-  el.addEventListener(id === "filtroTexto" ? "input" : "change", aplicarFiltros);
+  el?.addEventListener(id === "filtroTexto" ? "input" : "change", aplicarFiltros);
 });
 
 document.getElementById("btnLimpiarFiltros").addEventListener("click", () => {
@@ -2999,7 +3286,21 @@ document.getElementById("btnLogout").addEventListener("click", async () => {
   window.location.href = "login.html";
 });
 
+function configurarModoPestanaMapa() {
+  if (!MODO_SOLO_MAPA_AVANCE) return;
+  document.body.classList.add("modo-mapa-dedicado");
+  document.getElementById("seccionPanelGeneral")?.classList.add("d-none");
+  document.getElementById("seccionListadoPartes")?.classList.add("d-none");
+  document.getElementById("btnVolverPanelPrincipal")?.classList.remove("d-none");
+  document.getElementById("subtituloNavbarModo").textContent = "Mapa de Avance";
+  document.getElementById("tituloPaginaVisor").innerHTML = `<i class="bi bi-map-fill text-primary"></i> Mapa de Avance por Km y Tareas`;
+  document.getElementById("btnVistaMapaAvance")?.classList.remove("btn-outline-primary");
+  document.getElementById("btnVistaMapaAvance")?.classList.add("btn-primary", "active");
+}
+
 async function initVisor() {
+  configurarModoPestanaMapa();
+
   const { data: sessionData } = await supabaseClient.auth.getSession();
   if (!sessionData.session) {
     window.location.href = "login.html";
