@@ -246,13 +246,6 @@
       padding: 11px 13px;
     }
 
-    .mapa-filtros-panel {
-      background: #f8fafc;
-      border: 1px solid #dbe4ee;
-      border-radius: 12px;
-      padding: 12px;
-    }
-
     .mapa-wrapper-rel {
       position: relative;
     }
@@ -337,22 +330,6 @@
       box-shadow: 0 3px 8px rgba(15, 23, 42, 0.42);
       transform: translate(-50%, -50%);
       white-space: nowrap;
-    }
-
-    .foco-detalle-panel {
-      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-      border: 1px solid #dbe4ee;
-      border-radius: 12px;
-      padding: 13px 15px;
-    }
-
-    .foco-tarea-chip {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 8px 11px;
-      font-size: 12px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
     }
 
     @media (max-width: 575.98px) {
@@ -709,17 +686,10 @@
         </div>
       </div>
 
-      <!-- Filtros claros y siempre visibles para el Mapa -->
-      <div id="barraFiltrosMapaAvance" class="mapa-filtros-panel mb-3">
-        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-          <span class="small fw-bold text-dark">
-            <i class="bi bi-funnel-fill text-primary me-1"></i> Filtros del mapa
-          </span>
-          <span class="small text-muted">Filtrá por frente, subtramo, fecha, empresa o tarea</span>
-        </div>
-
+      <!-- Filtros específicos para el Mapa de Avance -->
+      <div id="barraFiltrosMapaAvance" class="bg-light border rounded-3 p-2 mb-3">
         <div class="row g-2 align-items-end">
-          <div class="col-6 col-sm-4 col-md-2">
+          <div class="col-6 col-md-2">
             <label for="mapaFiltroFrente" class="form-label small fw-semibold mb-1">Frente</label>
             <select id="mapaFiltroFrente" class="form-select form-select-sm">
               <option value="">Todos</option>
@@ -728,31 +698,31 @@
             </select>
           </div>
 
-          <div class="col-6 col-sm-4 col-md-2">
+          <div class="col-6 col-md-2">
             <label for="mapaFiltroSubtramo" class="form-label small fw-semibold mb-1">Subtramo</label>
             <select id="mapaFiltroSubtramo" class="form-select form-select-sm">
               <option value="">Todos</option>
             </select>
           </div>
 
-          <div class="col-6 col-sm-4 col-md-2">
+          <div class="col-6 col-md-2">
             <label for="mapaFiltroDesde" class="form-label small fw-semibold mb-1">Fecha desde</label>
             <input type="date" id="mapaFiltroDesde" class="form-control form-control-sm">
           </div>
 
-          <div class="col-6 col-sm-4 col-md-2">
+          <div class="col-6 col-md-2">
             <label for="mapaFiltroHasta" class="form-label small fw-semibold mb-1">Fecha hasta</label>
             <input type="date" id="mapaFiltroHasta" class="form-control form-control-sm">
           </div>
 
-          <div class="col-6 col-sm-4 col-md-2">
+          <div class="col-6 col-md-2">
             <label for="mapaFiltroEmpresa" class="form-label small fw-semibold mb-1">Empresa</label>
             <select id="mapaFiltroEmpresa" class="form-select form-select-sm">
               <option value="">Todas</option>
             </select>
           </div>
 
-          <div class="col-6 col-sm-4 col-md-2">
+          <div class="col-6 col-md-2">
             <label for="mapaFiltroTarea" class="form-label small fw-semibold mb-1">Tarea</label>
             <select id="mapaFiltroTarea" class="form-select form-select-sm">
               <option value="">Todas las tareas</option>
@@ -760,11 +730,11 @@
           </div>
 
           <div class="col-8 col-md-10">
-            <label for="mapaFiltroDetalle" class="form-label small fw-semibold mb-1">Subtarea / detalle</label>
-            <input type="text" id="mapaFiltroDetalle" class="form-control form-control-sm" placeholder="Ej: Bacheo Profundo, H30, observación...">
+            <label for="mapaFiltroSubtarea" class="form-label small fw-semibold mb-1">Subtarea / detalle</label>
+            <input type="text" id="mapaFiltroSubtarea" class="form-control form-control-sm" placeholder="Ej: Bacheo Profundo, H30...">
           </div>
 
-          <div class="col-4 col-md-2 d-flex">
+          <div class="col-4 col-md-2 d-flex gap-1">
             <button type="button" id="btnLimpiarFiltrosMapa" class="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-semibold">
               <i class="bi bi-eraser"></i> Limpiar
             </button>
@@ -795,9 +765,6 @@
           </div>
         </div>
       </div>
-
-      <!-- Detalle enriquecido del foco seleccionado o más adelantado -->
-      <div id="detalleFocoCirculo" class="foco-detalle-panel mt-3"></div>
 
       <!-- Resumen rápido por Tarea de lo filtrado en el mapa -->
       <div id="resumenDesgloseMapaAvance" class="row g-2 mt-2"></div>
@@ -1404,7 +1371,7 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 }
 
 // =========================================================
-// 🗺️ MAPA HÍBRIDO + FILTROS CLAROS (FRENTE / SUBTRAMO) + TAREAS
+// 🗺️ MAPA HÍBRIDO + TAREAS SEPARADAS POR COLOR + RITMO / LIDERAZGO
 // =========================================================
 function esCoordenadaRegionValida(lat, lon) {
   return (
@@ -1621,7 +1588,7 @@ function obtenerPartesFiltradosParaMapa(listaBase) {
   const fHasta = (document.getElementById("mapaFiltroHasta")?.value || "").trim();
   const fEmpresa = (document.getElementById("mapaFiltroEmpresa")?.value || "").trim();
   const fTarea = (document.getElementById("mapaFiltroTarea")?.value || "").trim();
-  const fDetalleNorm = normalizarBusqueda(document.getElementById("mapaFiltroDetalle")?.value || "").trim();
+  const fSubtareaNorm = normalizarBusqueda(document.getElementById("mapaFiltroSubtarea")?.value || "").trim();
 
   return (listaBase || []).filter((p) => {
     if (fFrente && normalizarFrente(p.frente) !== fFrente) return false;
@@ -1630,14 +1597,14 @@ function obtenerPartesFiltradosParaMapa(listaBase) {
     if (fHasta && (!p.fecha || p.fecha > fHasta)) return false;
     if (fEmpresa && (p.empresa || "").trim() !== fEmpresa) return false;
     if (fTarea && (p.tarea || "").trim() !== fTarea) return false;
-    if (fDetalleNorm) {
+    if (fSubtareaNorm) {
       const bolsa = normalizarBusqueda([
         p.subtramo,
         p.observacion1,
         p.observacion,
         p.tarea
       ].join(" "));
-      if (!bolsa.includes(fDetalleNorm)) return false;
+      if (!bolsa.includes(fSubtareaNorm)) return false;
     }
     return true;
   });
@@ -1843,24 +1810,12 @@ function obtenerRangoTextoCluster(c) {
     : `Km ${fmtKm3(c.minKmC)} – ${fmtKm3(c.maxKmC)}`;
 }
 
-function renderizarLeyendaYDetalleCirculos() {
+function renderizarLeyendaCirculos() {
   const contLeyenda = document.getElementById("cuerpoLeyendaMapa");
-  const contDetalle = document.getElementById("detalleFocoCirculo");
-  if (!contLeyenda || !contDetalle) return;
+  if (!contLeyenda) return;
 
   if (!modoAvanceVisorActivo || !clustersMapaActuales.length) {
     contLeyenda.innerHTML = `<div class="text-muted small">Activá <strong>Avance</strong> o filtrá partes con Km para ver las tareas en el mapa.</div>`;
-    contDetalle.innerHTML = `
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
-        <span>
-          <i class="bi bi-info-circle text-primary me-1"></i>
-          <strong>Referencia de capas:</strong>
-          <span class="badge bg-primary bg-opacity-10 text-primary ms-1">RN 12</span>
-          <span class="badge bg-success bg-opacity-10 text-success ms-1">RN 16</span>
-          <span class="ms-1">· Acercá el zoom (nivel 13+) para ver hitos cada 25 m.</span>
-        </span>
-      </div>
-    `;
     return;
   }
 
@@ -1878,7 +1833,7 @@ function renderizarLeyendaYDetalleCirculos() {
         const cantStr = formatearMapaUnidades(c.unidadesTotales) || `${c.cantidad} p.`;
         const pctRelativo = Math.max(12, Math.min(100, Math.round((c.ritmoScore / maxRitmoGlobal) * 100)));
         return `
-          <div class="mapa-leyenda-item ${activo ? "activo" : ""}" onclick="seleccionarCirculoMapa(${idx}, true)" onmouseenter="seleccionarCirculoMapa(${idx}, false)">
+          <div class="mapa-leyenda-item ${activo ? "activo" : ""}" onclick="seleccionarCirculoMapa(${idx})">
             <div class="d-flex align-items-center justify-content-between gap-1">
               <span class="d-flex align-items-center gap-1 fw-bold text-dark text-truncate" title="${escapeHTML(c.tareaPrincipal)}">
                 <span class="d-inline-block rounded-circle flex-shrink-0" style="width:10px;height:10px;background:${c.color};"></span>
@@ -1899,76 +1854,20 @@ function renderizarLeyendaYDetalleCirculos() {
       }).join("")}
     </div>
     <div class="border-top mt-2 pt-1 text-muted" style="font-size:10px;">
-      <strong>▲ Líder</strong> = mayor avance/ritmo en el sector · Zoom ≥ 13: hitos 25 m
-    </div>
-  `;
-
-  const sel = clustersMapaActuales[indiceCirculoSeleccionado];
-  const rangoSelTxt = obtenerRangoTextoCluster(sel);
-
-  const comparativasZona = clustersMapaActuales
-    .filter((other) => other.rutaCanon === sel.rutaCanon && Math.abs(other.centroKm - sel.centroKm) <= 20)
-    .sort((a, b) => b.ritmoScore - a.ritmoScore);
-
-  const maxRitmoZona = Math.max(...comparativasZona.map(x => x.ritmoScore), 1);
-
-  contDetalle.innerHTML = `
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="badge rounded-pill text-white fw-bold px-3 py-1" style="background:${sel.color};">
-          ${sel.esLiderZona ? "▲ TAREA MÁS ADELANTADA EN ZONA" : `FOCO #${indiceCirculoSeleccionado + 1}`}
-        </span>
-        <span class="fw-bold text-dark">${escapeHTML(sel.tareaPrincipal)}</span>
-        <span class="text-muted small">· RN N° ${escapeHTML(sel.rutaCanon)} · ${escapeHTML(rangoSelTxt)} (${escapeHTML(fmtKm3(sel.kmsAcum))} km acum. · ${sel.cantidad} parte(s) · ${sel.diasCount} día(s))</span>
-      </div>
-      <div class="d-flex flex-wrap gap-1">
-        ${clustersMapaActuales.map((c, idx) => `
-          <button type="button" class="btn btn-sm rounded-pill px-2 py-0 ${idx === indiceCirculoSeleccionado ? "btn-dark fw-semibold" : "btn-outline-secondary"}" style="font-size:11px;border-color:${c.color};" onclick="seleccionarCirculoMapa(${idx}, true)">
-            <span class="d-inline-block rounded-circle me-1" style="width:7px;height:7px;background:${c.color};"></span>${c.esLiderZona ? "▲ " : ""}#${idx + 1}
-          </button>
-        `).join("")}
-      </div>
-    </div>
-
-    ${sel.empresasLista.length ? `
-      <div class="small text-secondary mb-2">
-        <i class="bi bi-building me-1"></i><strong>Empresas:</strong> ${escapeHTML(sel.empresasLista.join(" · "))}
-      </div>
-    ` : ""}
-
-    <div class="row g-2">
-      ${(comparativasZona.length ? comparativasZona : [sel]).map((item, pos) => {
-        const cantStr = formatearMapaUnidades(item.unidadesTotales) || `${item.cantidad} parte(s)`;
-        const esLider = pos === 0;
-        const pctZona = Math.max(12, Math.min(100, Math.round((item.ritmoScore / maxRitmoZona) * 100)));
-        return `
-          <div class="col-12 col-sm-6 col-lg-4">
-            <div class="foco-tarea-chip h-100" style="border-left: 4px solid ${item.color};">
-              <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                <span class="fw-bold text-dark text-truncate" title="${escapeHTML(item.tareaPrincipal)}">${escapeHTML(item.tareaPrincipal)}</span>
-                ${esLider ? `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">▲ Más avanzada</span>` : `<span class="badge bg-light text-secondary border" style="font-size:10px;">${pctZona}% del ritmo</span>`}
-              </div>
-              <div class="fw-bold" style="color:${item.color};">${escapeHTML(cantStr)}</div>
-              <div class="ritmo-barra-bg">
-                <div class="ritmo-barra-fill" style="width:${pctZona}%;background:${item.color};"></div>
-              </div>
-              <div class="text-muted mt-1" style="font-size:11px;">${escapeHTML(obtenerRangoTextoCluster(item))} · ${item.cantidad} parte(s) · ${item.diasCount} día(s)</div>
-            </div>
-          </div>
-        `;
-      }).join("")}
+      Clic en referencia o círculo para ver detalle · Zoom ≥ 13: hitos 25 m
     </div>
   `;
 }
 
-window.seleccionarCirculoMapa = function(idx, centrarMapa) {
+window.seleccionarCirculoMapa = function(idx) {
   if (idx < 0 || idx >= clustersMapaActuales.length) return;
   indiceCirculoSeleccionado = idx;
-  renderizarLeyendaYDetalleCirculos();
+  renderizarLeyendaCirculos();
 
   const c = clustersMapaActuales[idx];
-  if (centrarMapa && mapaVisorInstancia && c && esCoordenadaRegionValida(c.lat, c.lon)) {
-    mapaVisorInstancia.setView([c.lat, c.lon], Math.max(mapaVisorInstancia.getZoom(), 11), { animate: true });
+  if (mapaVisorInstancia && c && esCoordenadaRegionValida(c.latDibujo ?? c.lat, c.lonDibujo ?? c.lon)) {
+    const dest = [c.latDibujo ?? c.lat, c.lonDibujo ?? c.lon];
+    mapaVisorInstancia.setView(dest, Math.max(mapaVisorInstancia.getZoom(), 11), { animate: true });
     if (c.layerCirculo) {
       c.layerCirculo.openPopup();
     }
@@ -1981,7 +1880,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
   clustersMapaActuales = [];
 
   if (!modoAvanceVisorActivo) {
-    renderizarLeyendaYDetalleCirculos();
+    renderizarLeyendaCirculos();
     return;
   }
 
@@ -2032,7 +1931,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
   }
 
   if (!puntos.length) {
-    renderizarLeyendaYDetalleCirculos();
+    renderizarLeyendaCirculos();
     return;
   }
 
@@ -2133,6 +2032,8 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     const offsetLon = c.esLiderZona ? 0 : Math.cos(angulo) * 0.011;
     const latDibujo = c.lat + offsetLat;
     const lonDibujo = c.lon + offsetLon;
+    c.latDibujo = latDibujo;
+    c.lonDibujo = lonDibujo;
 
     const circulo = L.circle([latDibujo, lonDibujo], {
       radius: c.esLiderZona ? c.radioMetros * 1.15 : c.radioMetros * 0.85,
@@ -2164,7 +2065,8 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     `);
 
     circulo.on("click", () => {
-      seleccionarCirculoMapa(idx, false);
+      indiceCirculoSeleccionado = idx;
+      renderizarLeyendaCirculos();
     });
 
     const badgeText = c.esLiderZona ? `▲ #${idx + 1}` : `#${idx + 1}`;
@@ -2184,7 +2086,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
 
   clustersMapaActuales = topClusters;
   indiceCirculoSeleccionado = 0;
-  renderizarLeyendaYDetalleCirculos();
+  renderizarLeyendaCirculos();
 
   if (boundsAvance.length >= 2) {
     mapaVisorInstancia.fitBounds(boundsAvance, { padding: [35, 35], maxZoom: 12 });
@@ -2354,10 +2256,10 @@ document.getElementById("btnMapaAvance")?.addEventListener("click", async () => 
   "mapaFiltroHasta",
   "mapaFiltroEmpresa",
   "mapaFiltroTarea",
-  "mapaFiltroDetalle"
+  "mapaFiltroSubtarea"
 ].forEach((id) => {
   const el = document.getElementById(id);
-  el?.addEventListener(id === "mapaFiltroDetalle" ? "input" : "change", () => {
+  el?.addEventListener(id === "mapaFiltroSubtarea" ? "input" : "change", () => {
     actualizarMapaTramosYAvance(partesFiltrados);
   });
 });
@@ -2369,7 +2271,7 @@ document.getElementById("btnLimpiarFiltrosMapa")?.addEventListener("click", () =
   document.getElementById("mapaFiltroHasta").value = "";
   document.getElementById("mapaFiltroEmpresa").value = "";
   document.getElementById("mapaFiltroTarea").value = "";
-  document.getElementById("mapaFiltroDetalle").value = "";
+  document.getElementById("mapaFiltroSubtarea").value = "";
   actualizarMapaTramosYAvance(partesFiltrados);
 });
 
