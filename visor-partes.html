@@ -246,6 +246,13 @@
       padding: 11px 13px;
     }
 
+    .mapa-filtros-panel {
+      background: #f8fafc;
+      border: 1px solid #dbe4ee;
+      border-radius: 12px;
+      padding: 12px;
+    }
+
     .mapa-wrapper-rel {
       position: relative;
     }
@@ -702,39 +709,62 @@
         </div>
       </div>
 
-      <!-- Filtros específicos para el Mapa de Avance -->
-      <div id="barraFiltrosMapaAvance" class="bg-light border rounded-3 p-2 mb-3">
+      <!-- Filtros claros y siempre visibles para el Mapa -->
+      <div id="barraFiltrosMapaAvance" class="mapa-filtros-panel mb-3">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+          <span class="small fw-bold text-dark">
+            <i class="bi bi-funnel-fill text-primary me-1"></i> Filtros del mapa
+          </span>
+          <span class="small text-muted">Filtrá por frente, subtramo, fecha, empresa o tarea</span>
+        </div>
+
         <div class="row g-2 align-items-end">
-          <div class="col-6 col-md-2">
+          <div class="col-6 col-sm-4 col-md-2">
+            <label for="mapaFiltroFrente" class="form-label small fw-semibold mb-1">Frente</label>
+            <select id="mapaFiltroFrente" class="form-select form-select-sm">
+              <option value="">Todos</option>
+              <option value="Obra">Obra</option>
+              <option value="Peaje">Peaje</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-sm-4 col-md-2">
+            <label for="mapaFiltroSubtramo" class="form-label small fw-semibold mb-1">Subtramo</label>
+            <select id="mapaFiltroSubtramo" class="form-select form-select-sm">
+              <option value="">Todos</option>
+            </select>
+          </div>
+
+          <div class="col-6 col-sm-4 col-md-2">
             <label for="mapaFiltroDesde" class="form-label small fw-semibold mb-1">Fecha desde</label>
             <input type="date" id="mapaFiltroDesde" class="form-control form-control-sm">
           </div>
 
-          <div class="col-6 col-md-2">
+          <div class="col-6 col-sm-4 col-md-2">
             <label for="mapaFiltroHasta" class="form-label small fw-semibold mb-1">Fecha hasta</label>
             <input type="date" id="mapaFiltroHasta" class="form-control form-control-sm">
           </div>
 
-          <div class="col-12 col-md-2">
+          <div class="col-6 col-sm-4 col-md-2">
             <label for="mapaFiltroEmpresa" class="form-label small fw-semibold mb-1">Empresa</label>
             <select id="mapaFiltroEmpresa" class="form-select form-select-sm">
               <option value="">Todas</option>
             </select>
           </div>
 
-          <div class="col-12 col-md-2">
+          <div class="col-6 col-sm-4 col-md-2">
             <label for="mapaFiltroTarea" class="form-label small fw-semibold mb-1">Tarea</label>
             <select id="mapaFiltroTarea" class="form-select form-select-sm">
               <option value="">Todas las tareas</option>
             </select>
           </div>
 
-          <div class="col-8 col-md-2">
-            <label for="mapaFiltroSubtarea" class="form-label small fw-semibold mb-1">Subtarea / detalle</label>
-            <input type="text" id="mapaFiltroSubtarea" class="form-control form-control-sm" placeholder="Ej: Bacheo Profundo, H30...">
+          <div class="col-8 col-md-10">
+            <label for="mapaFiltroDetalle" class="form-label small fw-semibold mb-1">Subtarea / detalle</label>
+            <input type="text" id="mapaFiltroDetalle" class="form-control form-control-sm" placeholder="Ej: Bacheo Profundo, H30, observación...">
           </div>
 
-          <div class="col-4 col-md-2 d-flex gap-1">
+          <div class="col-4 col-md-2 d-flex">
             <button type="button" id="btnLimpiarFiltrosMapa" class="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-semibold">
               <i class="bi bi-eraser"></i> Limpiar
             </button>
@@ -1374,7 +1404,7 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 }
 
 // =========================================================
-// 🗺️ MAPA HÍBRIDO + TAREAS SEPARADAS POR COLOR + RITMO / LIDERAZGO
+// 🗺️ MAPA HÍBRIDO + FILTROS CLAROS (FRENTE / SUBTRAMO) + TAREAS
 // =========================================================
 function esCoordenadaRegionValida(lat, lon) {
   return (
@@ -1585,25 +1615,29 @@ function buscarCoordPorRutaYKmVisor(rutaCanon, kmObjetivo) {
 }
 
 function obtenerPartesFiltradosParaMapa(listaBase) {
+  const fFrente = (document.getElementById("mapaFiltroFrente")?.value || "").trim();
+  const fSubtramo = (document.getElementById("mapaFiltroSubtramo")?.value || "").trim();
   const fDesde = (document.getElementById("mapaFiltroDesde")?.value || "").trim();
   const fHasta = (document.getElementById("mapaFiltroHasta")?.value || "").trim();
   const fEmpresa = (document.getElementById("mapaFiltroEmpresa")?.value || "").trim();
   const fTarea = (document.getElementById("mapaFiltroTarea")?.value || "").trim();
-  const fSubtareaNorm = normalizarBusqueda(document.getElementById("mapaFiltroSubtarea")?.value || "").trim();
+  const fDetalleNorm = normalizarBusqueda(document.getElementById("mapaFiltroDetalle")?.value || "").trim();
 
   return (listaBase || []).filter((p) => {
+    if (fFrente && normalizarFrente(p.frente) !== fFrente) return false;
+    if (fSubtramo && (p.subtramo || "").trim() !== fSubtramo) return false;
     if (fDesde && (!p.fecha || p.fecha < fDesde)) return false;
     if (fHasta && (!p.fecha || p.fecha > fHasta)) return false;
     if (fEmpresa && (p.empresa || "").trim() !== fEmpresa) return false;
     if (fTarea && (p.tarea || "").trim() !== fTarea) return false;
-    if (fSubtareaNorm) {
+    if (fDetalleNorm) {
       const bolsa = normalizarBusqueda([
         p.subtramo,
         p.observacion1,
         p.observacion,
         p.tarea
       ].join(" "));
-      if (!bolsa.includes(fSubtareaNorm)) return false;
+      if (!bolsa.includes(fDetalleNorm)) return false;
     }
     return true;
   });
@@ -1611,6 +1645,18 @@ function obtenerPartesFiltradosParaMapa(listaBase) {
 
 function poblarFiltrosMapa() {
   const fuente = partesFiltrados.length ? partesFiltrados : todosLosPartes;
+
+  const selSub = document.getElementById("mapaFiltroSubtramo");
+  if (selSub) {
+    const actualSub = selSub.value;
+    const subtramos = Array.from(new Set((fuente || []).map(p => (p.subtramo || "").trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b));
+    selSub.innerHTML = `<option value="">Todos</option>` +
+      subtramos.map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join("");
+    if (actualSub && subtramos.includes(actualSub)) {
+      selSub.value = actualSub;
+    }
+  }
 
   const selEmp = document.getElementById("mapaFiltroEmpresa");
   if (selEmp) {
@@ -2256,11 +2302,15 @@ function abrirMapaAvanceEnNuevaPestana() {
   const params = new URLSearchParams();
   params.set("modo", "mapa_avance");
 
+  const frente = document.getElementById("filtroFrente")?.value;
+  const subtramo = document.getElementById("filtroSubtramo")?.value;
   const desde = document.getElementById("filtroDesde")?.value;
   const hasta = document.getElementById("filtroHasta")?.value;
   const empresa = document.getElementById("filtroEmpresa")?.value;
   const tarea = document.getElementById("filtroTarea")?.value;
 
+  if (frente) params.set("frente", frente);
+  if (subtramo) params.set("subtramo", subtramo);
   if (desde) params.set("desde", desde);
   if (hasta) params.set("hasta", hasta);
   if (empresa) params.set("empresa", empresa);
@@ -2297,19 +2347,29 @@ document.getElementById("btnMapaAvance")?.addEventListener("click", async () => 
   await actualizarMapaTramosYAvance(partesFiltrados);
 });
 
-["mapaFiltroDesde", "mapaFiltroHasta", "mapaFiltroEmpresa", "mapaFiltroTarea", "mapaFiltroSubtarea"].forEach((id) => {
+[
+  "mapaFiltroFrente",
+  "mapaFiltroSubtramo",
+  "mapaFiltroDesde",
+  "mapaFiltroHasta",
+  "mapaFiltroEmpresa",
+  "mapaFiltroTarea",
+  "mapaFiltroDetalle"
+].forEach((id) => {
   const el = document.getElementById(id);
-  el?.addEventListener(id === "mapaFiltroSubtarea" ? "input" : "change", () => {
+  el?.addEventListener(id === "mapaFiltroDetalle" ? "input" : "change", () => {
     actualizarMapaTramosYAvance(partesFiltrados);
   });
 });
 
 document.getElementById("btnLimpiarFiltrosMapa")?.addEventListener("click", () => {
+  document.getElementById("mapaFiltroFrente").value = "";
+  document.getElementById("mapaFiltroSubtramo").value = "";
   document.getElementById("mapaFiltroDesde").value = "";
   document.getElementById("mapaFiltroHasta").value = "";
   document.getElementById("mapaFiltroEmpresa").value = "";
   document.getElementById("mapaFiltroTarea").value = "";
-  document.getElementById("mapaFiltroSubtarea").value = "";
+  document.getElementById("mapaFiltroDetalle").value = "";
   actualizarMapaTramosYAvance(partesFiltrados);
 });
 
@@ -3636,10 +3696,14 @@ async function cargarPartesDiarios() {
 
   if (MODO_SOLO_MAPA_AVANCE) {
     const qParams = new URLSearchParams(window.location.search);
+    const qFrente = qParams.get("frente") || "";
+    const qSubtramo = qParams.get("subtramo") || "";
     const qDesde = qParams.get("desde") || "";
     const qHasta = qParams.get("hasta") || "";
     const qEmpresa = qParams.get("empresa") || "";
     const qTarea = qParams.get("tarea") || "";
+    if (qFrente) document.getElementById("mapaFiltroFrente").value = qFrente;
+    if (qSubtramo) document.getElementById("mapaFiltroSubtramo").value = qSubtramo;
     if (qDesde) document.getElementById("mapaFiltroDesde").value = qDesde;
     if (qHasta) document.getElementById("mapaFiltroHasta").value = qHasta;
     if (qEmpresa) document.getElementById("mapaFiltroEmpresa").value = qEmpresa;
