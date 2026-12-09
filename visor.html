@@ -1110,7 +1110,6 @@ function calcularClustersActividad(puntos) {
     }
 
     const amplitudTramoKm = Math.max(0.5, maxKmCluster - minKmCluster);
-    // Puntaje de actividad por Km: pondera intervenciones en ese tramo y recorrido/cobertura en Km
     const scoreActividadKm = (grupo.length * 10) + (kmsCubiertos * 2.5) + amplitudTramoKm;
 
     let maxRadioMetros = 750;
@@ -1914,6 +1913,10 @@ async function dibujarInforme(
   const totalFotos = imagenes.length;
   if (totalFotos === 0) return;
 
+  // "recortar" = llena todo el recuadro centrada (sin franjas)
+  // "ajustar" = muestra la foto completa centrada dentro del recuadro
+  const modoEncuadre = "recortar";
+
   const footerReserve = 10;
   const availableHeight = 290 - footerReserve - y;
   const gap = 4;
@@ -1923,36 +1926,70 @@ async function dibujarInforme(
   let rowStep = boxHeight + gap;
   let singleCentered = false;
 
-  const orientaciones = imagenes.map((u) => {
-    const el = document.querySelector(`img[src="${CSS.escape(u)}"]`);
-    if (el && el.naturalWidth && el.naturalHeight) {
-      return el.naturalHeight > el.naturalWidth * 1.15 ? "vertical" : "horizontal";
-    }
-    return "horizontal";
-  });
-  const mayoriaVertical = orientaciones.filter((o) => o === "vertical").length > totalFotos / 2;
-
   if (totalFotos === 1) {
     singleCentered = true;
-    if (mayoriaVertical) {
-      boxHeight = Math.min(132, Math.max(85, availableHeight - 4));
-      boxWidth = Math.min(contentWidth * 0.65, boxHeight * 0.78);
-    } else {
-      boxWidth = contentWidth * 0.92;
-      boxHeight = Math.min(132, Math.max(75, availableHeight - 4));
-    }
+    boxWidth = contentWidth * 0.88;
+    boxHeight = Math.min(125, Math.max(80, availableHeight - 4));
     rowStep = boxHeight + gap;
   } else if (totalFotos === 2) {
-    boxHeight = Math.min(98, Math.max(62, availableHeight - 4));
-    if (mayoriaVertical) {
-      boxWidth = Math.min((contentWidth - gap) / 2, boxHeight * 0.85);
-    }
+    boxHeight = Math.min(92, Math.max(65, availableHeight - 4));
     rowStep = boxHeight + gap;
   } else {
-    boxHeight = mayoriaVertical
-      ? Math.min(86, Math.max(62, Math.floor((availableHeight - gap) / 2)))
-      : Math.min(80, Math.max(54, Math.floor((availableHeight - gap) / 2)));
+    boxHeight = Math.min(82, Math.max(58, Math.floor((availableHeight - gap) / 2)));
     rowStep = boxHeight + gap;
+  }
+
+  function prepararImagenParaCaja(dataUrl, targetWmm, targetHmm, modo) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const natW = img.naturalWidth || 800;
+        const natH = img.naturalHeight || 600;
+
+        if (modo === "ajustar") {
+          const ratio = Math.min(targetWmm / natW, targetHmm / natH);
+          resolve({
+            src: dataUrl,
+            w: natW * ratio,
+            h: natH * ratio
+          });
+          return;
+        }
+
+        const targetRatio = targetWmm / targetHmm;
+        const srcRatio = natW / natH;
+
+        let sx = 0;
+        let sy = 0;
+        let sWidth = natW;
+        let sHeight = natH;
+
+        if (srcRatio > targetRatio) {
+          sWidth = natH * targetRatio;
+          sx = (natW - sWidth) / 2;
+        } else if (srcRatio < targetRatio) {
+          sHeight = natW / targetRatio;
+          sy = Math.max(0, (natH - sHeight) * 0.42);
+        }
+
+        const pxW = Math.min(1600, Math.max(600, Math.round(sWidth)));
+        const pxH = Math.max(1, Math.round(pxW / targetRatio));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = pxW;
+        canvas.height = pxH;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, pxW, pxH);
+
+        resolve({
+          src: canvas.toDataURL("image/jpeg", 0.9),
+          w: targetWmm,
+          h: targetHmm
+        });
+      };
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
   }
 
   let x = singleCentered ? marginX + (contentWidth - boxWidth) / 2 : marginX;
@@ -1971,11 +2008,13 @@ async function dibujarInforme(
     }
 
     try {
-      const imgData = await getBase64ImageFromURL(imgUrl);
-      const imgProps = doc.getImageProperties(imgData);
+      const rawDataUrl = await getBase64ImageFromURL(imgUrl);
+      const innerPad = modoEncuadre === "recortar" ? 0 : 1.5;
+      const maxW = boxWidth - innerPad * 2;
+      const maxH = boxHeight - innerPad * 2;
 
-      let imgWidth = imgProps.width;
-      let imgHeight = imgProps.height;
+      const procesada = await prepararImagenParaCaja(rawDataUrl, maxW, maxH, modoEncuadre);
+      if (!procesada) throw new Error("No se pudo procesar imagen");
 
       doc.setFillColor(245, 247, 250);
       doc.rect(x, y, boxWidth, boxHeight, "F");
@@ -1983,17 +2022,10 @@ async function dibujarInforme(
       doc.setDrawColor(185);
       doc.rect(x, y, boxWidth, boxHeight);
 
-      const innerPad = 1.5;
-      const maxW = boxWidth - innerPad * 2;
-      const maxH = boxHeight - innerPad * 2;
-      const ratio = Math.min(maxW / imgWidth, maxH / imgHeight);
-      imgWidth *= ratio;
-      imgHeight *= ratio;
+      const offsetX = x + (boxWidth - procesada.w) / 2;
+      const offsetY = y + (boxHeight - procesada.h) / 2;
 
-      const offsetX = x + (boxWidth - imgWidth) / 2;
-      const offsetY = y + (boxHeight - imgHeight) / 2;
-
-      doc.addImage(imgData, "JPEG", offsetX, offsetY, imgWidth, imgHeight);
+      doc.addImage(procesada.src, "JPEG", offsetX, offsetY, procesada.w, procesada.h);
     } catch (err) {
       console.warn("Error cargando imagen para PDF:", imgUrl, err);
       doc.setFillColor(250, 240, 240);
