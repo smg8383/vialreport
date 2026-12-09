@@ -263,8 +263,8 @@
       bottom: 14px;
       right: 12px;
       z-index: 450;
-      max-width: 315px;
-      max-height: 365px;
+      max-width: 325px;
+      max-height: 375px;
       overflow-y: auto;
       background: rgba(255, 255, 255, 0.97);
       backdrop-filter: blur(6px);
@@ -656,7 +656,7 @@
             <i class="bi bi-map-fill text-primary me-1"></i> Mapa de Tramos y Avance por Tarea / Km
           </h6>
           <small class="text-muted">
-            Cada color representa una tarea distinta · <span class="badge bg-dark text-white">▲ Líder</span> indica la tarea más adelantada en el sector ·
+            Cada tarea tiene su propio círculo y color · <span class="badge bg-dark text-white">▲ Líder</span> = tarea más adelantada en el sector ·
             <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">RN 12: Km 871,200 – 1.206,690</span>
             <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">RN 16: Km 0,000 – 211,200</span>
           </small>
@@ -1063,7 +1063,9 @@ function normalizarBusqueda(txt) {
   return String(txt || "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function numRealOrNull(val) {
@@ -1348,7 +1350,7 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 }
 
 // =========================================================
-// 🗺️ MAPA DE TRAMOS + TAREAS DIFERENCIADAS + RITMO / LIDERAZGO
+// 🗺️ MAPA DE TRAMOS + TAREAS SEPARADAS POR COLOR + RITMO / LIDERAZGO
 // =========================================================
 function esCoordenadaRegionValida(lat, lon) {
   return (
@@ -1791,16 +1793,16 @@ function renderizarLeyendaYDetalleCirculos() {
       }).join("")}
     </div>
     <div class="border-top mt-2 pt-1 text-muted" style="font-size:10px;">
-      <strong>▲ Líder</strong> = mayor ritmo/volumen en el sector · Zoom ≥ 13: hitos 25 m
+      <strong>▲ Líder</strong> = mayor avance/ritmo en el sector · Zoom ≥ 13: hitos 25 m
     </div>
   `;
 
   const sel = clustersMapaActuales[indiceCirculoSeleccionado];
   const rangoSelTxt = obtenerRangoTextoCluster(sel);
 
-  // Tareas comparativas en la misma zona/ruta para mostrar cuál va más adelantada
+  // Tareas distintas en la misma zona/ruta para comparar cuál va más adelantada
   const comparativasZona = clustersMapaActuales
-    .filter((other) => other.rutaCanon === sel.rutaCanon && Math.abs(other.centroKm - sel.centroKm) <= 18)
+    .filter((other) => other.rutaCanon === sel.rutaCanon && Math.abs(other.centroKm - sel.centroKm) <= 20)
     .sort((a, b) => b.ritmoScore - a.ritmoScore);
 
   contDetalle.innerHTML = `
@@ -1895,14 +1897,16 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     if (!coordProg) continue;
 
     const tareaNombre = (p.tarea || "SIN TAREA").trim();
+    const tareaNorm = normalizarBusqueda(tareaNombre);
     const cantItem = extraerCantidadYUnidadParte(p);
-    const pesoCant = cantItem && cantItem.valor > 0 ? Math.min(25, Math.log10(cantItem.valor + 1) * 7) : 0;
+    const pesoCant = cantItem && cantItem.valor > 0 ? Math.min(35, Math.log10(cantItem.valor + 1) * 9) : 0;
 
     puntos.push({
       lat: coordProg[0],
       lon: coordProg[1],
       rutaCanon,
       tarea: tareaNombre,
+      tareaNorm,
       color: obtenerColorPorTarea(tareaNombre),
       minKm,
       maxKm,
@@ -1921,7 +1925,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     return;
   }
 
-  // Agrupamos por RUTA + TAREA + CERCANÍA para que cada tarea tenga su propio círculo y color
+  // Agrupación estricta por RUTA + TAREA NORMALIZADA + CERCANÍA para que cada tarea tenga su propio círculo
   const visitados = new Set();
   const clusters = [];
 
@@ -1938,8 +1942,8 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
         const cand = puntos[j];
         const pertenece = grupo.some((m) =>
           m.rutaCanon === cand.rutaCanon &&
-          m.tarea === cand.tarea &&
-          (Math.abs(m.centroKm - cand.centroKm) <= 4.5 || Math.hypot(m.lat - cand.lat, m.lon - cand.lon) <= 0.045)
+          m.tareaNorm === cand.tareaNorm &&
+          (Math.abs(m.centroKm - cand.centroKm) <= 5.5 || Math.hypot(m.lat - cand.lat, m.lon - cand.lon) <= 0.055)
         );
         if (pertenece) {
           visitados.add(j);
@@ -1960,9 +1964,11 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     const ritmoScore = (grupo.length * 10) + (kmsAcum * 3) + pesoCantTotal;
 
     const unidadesTotales = {};
+    let sumaCantidadNumerica = 0;
     grupo.forEach((g) => {
       if (g.cantItem) {
         unidadesTotales[g.cantItem.unidad] = (unidadesTotales[g.cantItem.unidad] || 0) + g.cantItem.valor;
+        sumaCantidadNumerica += g.cantItem.valor;
       }
     });
 
@@ -1982,12 +1988,14 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
       lon: centroLon,
       rutaCanon: grupo[0].rutaCanon,
       tareaPrincipal,
+      tareaNorm: grupo[0].tareaNorm,
       cantidad: grupo.length,
       diasCount: diasSet.size,
       minKmC,
       maxKmC,
       kmsAcum,
       ritmoScore,
+      sumaCantidadNumerica,
       unidadesTotales,
       radioMetros: Math.min(3200, Math.max(700, radioMetros)),
       empresasLista,
@@ -1997,26 +2005,33 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     });
   }
 
-  // Marcamos cuál tarea va más adelantada en cada sector de ruta
+  // Marcamos cuál tarea va más adelantada en cada sector comparando tareas distintas
   clusters.forEach((c) => {
     const compañerosSector = clusters.filter(
-      (other) => other.rutaCanon === c.rutaCanon && Math.abs(other.centroKm - c.centroKm) <= 18
+      (other) => other.rutaCanon === c.rutaCanon && Math.abs(other.centroKm - c.centroKm) <= 20
     );
     const maxRitmoSector = Math.max(...compañerosSector.map((x) => x.ritmoScore));
     c.esLiderZona = compañerosSector.length > 1 && c.ritmoScore === maxRitmoSector;
   });
 
   clusters.sort((a, b) => b.ritmoScore - a.ritmoScore);
-  const topClusters = clusters.slice(0, 7);
+  const topClusters = clusters.slice(0, 8);
 
   const boundsAvance = [];
   topClusters.forEach((c, idx) => {
-    const circulo = L.circle([c.lat, c.lon], {
-      radius: c.radioMetros,
+    // Pequeño desplazamiento angular entre tareas distintas en un mismo sector para que se vean separadas
+    const angulo = (idx * 2.1) % (Math.PI * 2);
+    const offsetLat = c.esLiderZona ? 0 : Math.sin(angulo) * 0.008;
+    const offsetLon = c.esLiderZona ? 0 : Math.cos(angulo) * 0.011;
+    const latDibujo = c.lat + offsetLat;
+    const lonDibujo = c.lon + offsetLon;
+
+    const circulo = L.circle([latDibujo, lonDibujo], {
+      radius: c.esLiderZona ? c.radioMetros * 1.15 : c.radioMetros * 0.85,
       color: c.color,
       weight: c.esLiderZona ? 3.5 : 2,
       fillColor: c.color,
-      fillOpacity: c.esLiderZona ? 0.28 : 0.13,
+      fillOpacity: c.esLiderZona ? 0.28 : 0.12,
       dashArray: c.esLiderZona ? null : "5, 5"
     });
 
@@ -2045,7 +2060,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     });
 
     const badgeText = c.esLiderZona ? `▲ #${idx + 1}` : `#${idx + 1}`;
-    const badgeMarker = L.marker([c.lat, c.lon], {
+    const badgeMarker = L.marker([latDibujo, lonDibujo], {
       interactive: false,
       icon: L.divIcon({
         className: "mapa-pin-badge",
@@ -2056,7 +2071,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
 
     capaVisorAvance.addLayer(circulo);
     capaVisorAvance.addLayer(badgeMarker);
-    boundsAvance.push([c.lat, c.lon]);
+    boundsAvance.push([latDibujo, lonDibujo]);
   });
 
   clustersMapaActuales = topClusters;
