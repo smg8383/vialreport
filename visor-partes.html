@@ -22,33 +22,37 @@
 
   <style>
     :root {
-      --bg-body: #f4f6f9;
-      --card-radius: 12px;
+      --bg-body: #f1f5f9;
+      --card-radius: 14px;
+      --ink-main: #0f172a;
+      --ink-muted: #64748b;
     }
 
     body {
       background-color: var(--bg-body);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      color: #333;
+      color: var(--ink-main);
       padding-top: 84px;
-      padding-bottom: 50px;
+      padding-bottom: 54px;
     }
 
     .navbar {
-      background: #ffffff !important;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      background: rgba(255, 255, 255, 0.96) !important;
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
     }
 
     .navbar-brand img {
-      height: 42px;
+      height: 40px;
       object-fit: contain;
       flex-shrink: 0;
     }
 
     .card {
-      border: none;
+      border: 1px solid rgba(15, 23, 42, 0.06);
       border-radius: var(--card-radius);
-      box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+      box-shadow: 0 6px 22px rgba(15, 23, 42, 0.045);
     }
 
     .kpi-card {
@@ -71,12 +75,12 @@
     }
 
     .parte-card {
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
     }
 
     .parte-card:hover {
       transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
     }
 
     .thumb-grid {
@@ -133,10 +137,10 @@
     }
 
     .table th {
-      font-size: 12px;
+      font-size: 11.5px;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: #6c757d;
+      letter-spacing: 0.04em;
+      color: #475569;
       white-space: nowrap;
     }
 
@@ -146,11 +150,11 @@
     }
 
     .matriz-resumen th {
-      background-color: #f8f9fa;
-      color: #212529;
-      font-size: 12px;
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-size: 11.5px;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
       white-space: nowrap;
     }
 
@@ -169,7 +173,7 @@
     }
 
     .matriz-resumen th.col-sticky-tarea {
-      background-color: #f8f9fa;
+      background-color: #f8fafc;
       z-index: 3;
     }
 
@@ -236,10 +240,10 @@
     }
 
     .consulta-mini-kpi {
-      background-color: #f8f9fa;
-      border: 1px solid #e9ecef;
-      border-radius: 10px;
-      padding: 10px 12px;
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 11px 13px;
     }
 
     .mapa-wrapper-rel {
@@ -247,15 +251,16 @@
     }
 
     #mapaTramosAvance {
-      height: 450px;
+      height: 470px;
       width: 100%;
-      border-radius: 10px;
-      border: 1px solid #dee2e6;
+      border-radius: 12px;
+      border: 1px solid #cbd5e1;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
       z-index: 1;
     }
 
     body.modo-mapa-dedicado #mapaTramosAvance {
-      height: 560px;
+      height: 575px;
     }
 
     .mapa-leyenda-flotante {
@@ -263,22 +268,22 @@
       bottom: 14px;
       right: 12px;
       z-index: 450;
-      max-width: 325px;
-      max-height: 375px;
+      max-width: 335px;
+      max-height: 380px;
       overflow-y: auto;
-      background: rgba(255, 255, 255, 0.97);
-      backdrop-filter: blur(6px);
-      border: 1px solid rgba(15, 23, 42, 0.12);
-      border-radius: 10px;
-      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.15);
-      padding: 9px 11px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      border-radius: 12px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+      padding: 10px 12px;
       font-size: 11px;
     }
 
     .mapa-leyenda-item {
-      border: 1px solid #e9ecef;
-      border-radius: 8px;
-      padding: 6px 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 7px 9px;
       background: #ffffff;
       cursor: pointer;
       transition: all 0.15s ease;
@@ -287,8 +292,22 @@
     .mapa-leyenda-item:hover,
     .mapa-leyenda-item.activo {
       border-color: #0d6efd;
-      background: #f0f6ff;
+      background: #eff6ff;
       transform: translateX(-2px);
+    }
+
+    .ritmo-barra-bg {
+      height: 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+
+    .ritmo-barra-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
     }
 
     .mapa-pin-badge {
@@ -300,32 +319,33 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 26px;
-      height: 22px;
-      padding: 0 6px;
+      min-width: 28px;
+      height: 23px;
+      padding: 0 7px;
       border-radius: 999px;
       color: #ffffff;
       font-weight: 800;
       font-size: 10.5px;
       border: 2px solid #ffffff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 3px 8px rgba(15, 23, 42, 0.42);
       transform: translate(-50%, -50%);
       white-space: nowrap;
     }
 
     .foco-detalle-panel {
-      background: #f8fafc;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
       border: 1px solid #dbe4ee;
       border-radius: 12px;
-      padding: 12px 14px;
+      padding: 13px 15px;
     }
 
     .foco-tarea-chip {
       background: #ffffff;
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 7px 10px;
+      border-radius: 10px;
+      padding: 8px 11px;
       font-size: 12px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
     }
 
     @media (max-width: 575.98px) {
@@ -334,11 +354,11 @@
       }
 
       .mapa-leyenda-flotante {
-        max-width: 225px;
-        max-height: 260px;
+        max-width: 230px;
+        max-height: 265px;
         bottom: 24px;
         right: 8px;
-        padding: 7px 9px;
+        padding: 8px 10px;
         font-size: 10.5px;
       }
 
@@ -382,7 +402,7 @@
         alt="Vial Report"
         onerror="this.onerror=null;this.style.display='none';document.getElementById('logoFallbackIcon').classList.remove('d-none');"
       >
-      <span id="logoFallbackIcon" class="d-none d-inline-flex align-items-center justify-content-center rounded bg-primary text-white flex-shrink-0" style="width: 42px; height: 42px;">
+      <span id="logoFallbackIcon" class="d-none d-inline-flex align-items-center justify-content-center rounded bg-primary text-white flex-shrink-0" style="width: 40px; height: 40px;">
         <i class="bi bi-signpost-split fs-5"></i>
       </span>
       <div class="ms-2 lh-sm text-truncate">
@@ -667,8 +687,8 @@
             <button type="button" id="btnMapaCalles" class="btn btn-primary fw-semibold active">
               <i class="bi bi-map"></i> Calles
             </button>
-            <button type="button" id="btnMapaSatelital" class="btn btn-outline-primary fw-semibold">
-              <i class="bi bi-globe-americas"></i> Satelital
+            <button type="button" id="btnMapaSatelital" class="btn btn-outline-primary fw-semibold" title="Vista satelital híbrida con rutas y nombres">
+              <i class="bi bi-globe-americas"></i> Híbrido
             </button>
           </div>
 
@@ -1350,7 +1370,7 @@ function formatearKmParaTabla(kmValor, rutaValor) {
 }
 
 // =========================================================
-// 🗺️ MAPA DE TRAMOS + TAREAS SEPARADAS POR COLOR + RITMO / LIDERAZGO
+// 🗺️ MAPA HÍBRIDO + TAREAS SEPARADAS POR COLOR + RITMO / LIDERAZGO
 // =========================================================
 function esCoordenadaRegionValida(lat, lon) {
   return (
@@ -1678,7 +1698,7 @@ function renderizarTramosBaseVisor() {
   const allCoords = [];
 
   Object.entries(RANGOS_TRAMOS_PROYECTO).forEach(([rutaCanon, tramos]) => {
-    const color = rutaCanon === "12" ? "#0d6efd" : "#198754";
+    const color = rutaCanon === "12" ? "#38bdf8" : "#4ade80";
     (tramos || []).forEach((tramo) => {
       const minK = Math.min(Number(tramo.desdeKm), Number(tramo.hastaKm));
       const maxK = Math.max(Number(tramo.desdeKm), Number(tramo.hastaKm));
@@ -1690,7 +1710,7 @@ function renderizarTramosBaseVisor() {
           L.polyline(coords, {
             color,
             weight: 5,
-            opacity: 0.9
+            opacity: 0.92
           }).bindPopup(
             `<b>RN N° ${escapeHTML(rutaCanon)}</b><br>` +
             `Tramo a ejecutar: <b>Km ${escapeHTML(fmtKm3(minK))} – ${escapeHTML(fmtKm3(maxK))}</b>`
@@ -1768,12 +1788,15 @@ function renderizarLeyendaYDetalleCirculos() {
     indiceCirculoSeleccionado = 0;
   }
 
+  const maxRitmoGlobal = Math.max(...clustersMapaActuales.map(x => x.ritmoScore), 1);
+
   contLeyenda.innerHTML = `
     <div class="d-flex flex-column gap-1">
       ${clustersMapaActuales.map((c, idx) => {
         const activo = idx === indiceCirculoSeleccionado;
         const rangoTxt = obtenerRangoTextoCluster(c);
         const cantStr = formatearMapaUnidades(c.unidadesTotales) || `${c.cantidad} p.`;
+        const pctRelativo = Math.max(12, Math.min(100, Math.round((c.ritmoScore / maxRitmoGlobal) * 100)));
         return `
           <div class="mapa-leyenda-item ${activo ? "activo" : ""}" onclick="seleccionarCirculoMapa(${idx}, true)" onmouseenter="seleccionarCirculoMapa(${idx}, false)">
             <div class="d-flex align-items-center justify-content-between gap-1">
@@ -1788,6 +1811,9 @@ function renderizarLeyendaYDetalleCirculos() {
               <span>RN ${escapeHTML(c.rutaCanon)} · ${escapeHTML(rangoTxt)}</span>
               <strong style="color:${c.color};">${escapeHTML(cantStr)}</strong>
             </div>
+            <div class="ritmo-barra-bg">
+              <div class="ritmo-barra-fill" style="width:${pctRelativo}%;background:${c.color};"></div>
+            </div>
           </div>
         `;
       }).join("")}
@@ -1800,10 +1826,11 @@ function renderizarLeyendaYDetalleCirculos() {
   const sel = clustersMapaActuales[indiceCirculoSeleccionado];
   const rangoSelTxt = obtenerRangoTextoCluster(sel);
 
-  // Tareas distintas en la misma zona/ruta para comparar cuál va más adelantada
   const comparativasZona = clustersMapaActuales
     .filter((other) => other.rutaCanon === sel.rutaCanon && Math.abs(other.centroKm - sel.centroKm) <= 20)
     .sort((a, b) => b.ritmoScore - a.ritmoScore);
+
+  const maxRitmoZona = Math.max(...comparativasZona.map(x => x.ritmoScore), 1);
 
   contDetalle.innerHTML = `
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -1833,15 +1860,19 @@ function renderizarLeyendaYDetalleCirculos() {
       ${(comparativasZona.length ? comparativasZona : [sel]).map((item, pos) => {
         const cantStr = formatearMapaUnidades(item.unidadesTotales) || `${item.cantidad} parte(s)`;
         const esLider = pos === 0;
+        const pctZona = Math.max(12, Math.min(100, Math.round((item.ritmoScore / maxRitmoZona) * 100)));
         return `
           <div class="col-12 col-sm-6 col-lg-4">
             <div class="foco-tarea-chip h-100" style="border-left: 4px solid ${item.color};">
               <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
                 <span class="fw-bold text-dark text-truncate" title="${escapeHTML(item.tareaPrincipal)}">${escapeHTML(item.tareaPrincipal)}</span>
-                ${esLider ? `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">▲ Más avanzada</span>` : `<span class="badge bg-light text-secondary border" style="font-size:10px;">Menor avance</span>`}
+                ${esLider ? `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:10px;">▲ Más avanzada</span>` : `<span class="badge bg-light text-secondary border" style="font-size:10px;">${pctZona}% del ritmo</span>`}
               </div>
               <div class="fw-bold" style="color:${item.color};">${escapeHTML(cantStr)}</div>
-              <div class="text-muted" style="font-size:11px;">${escapeHTML(obtenerRangoTextoCluster(item))} · ${item.cantidad} parte(s) · ${item.diasCount} día(s)</div>
+              <div class="ritmo-barra-bg">
+                <div class="ritmo-barra-fill" style="width:${pctZona}%;background:${item.color};"></div>
+              </div>
+              <div class="text-muted mt-1" style="font-size:11px;">${escapeHTML(obtenerRangoTextoCluster(item))} · ${item.cantidad} parte(s) · ${item.diasCount} día(s)</div>
             </div>
           </div>
         `;
@@ -1925,7 +1956,6 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     return;
   }
 
-  // Agrupación estricta por RUTA + TAREA NORMALIZADA + CERCANÍA para que cada tarea tenga su propio círculo
   const visitados = new Set();
   const clusters = [];
 
@@ -2005,7 +2035,6 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
     });
   }
 
-  // Marcamos cuál tarea va más adelantada en cada sector comparando tareas distintas
   clusters.forEach((c) => {
     const compañerosSector = clusters.filter(
       (other) => other.rutaCanon === c.rutaCanon && Math.abs(other.centroKm - c.centroKm) <= 20
@@ -2019,7 +2048,6 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
 
   const boundsAvance = [];
   topClusters.forEach((c, idx) => {
-    // Pequeño desplazamiento angular entre tareas distintas en un mismo sector para que se vean separadas
     const angulo = (idx * 2.1) % (Math.PI * 2);
     const offsetLat = c.esLiderZona ? 0 : Math.sin(angulo) * 0.008;
     const offsetLon = c.esLiderZona ? 0 : Math.cos(angulo) * 0.011;
@@ -2031,7 +2059,7 @@ function renderizarAvanceSobreMapaVisor(listaPartes) {
       color: c.color,
       weight: c.esLiderZona ? 3.5 : 2,
       fillColor: c.color,
-      fillOpacity: c.esLiderZona ? 0.28 : 0.12,
+      fillOpacity: c.esLiderZona ? 0.30 : 0.14,
       dashArray: c.esLiderZona ? null : "5, 5"
     });
 
@@ -2141,14 +2169,28 @@ async function actualizarMapaTramosYAvance(listaPartes) {
       updateWhenIdle: true,
       keepBuffer: 1
     });
-    capaVisorSatelital = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-      attribution: "Tiles © Esri",
+
+    // Capa híbrida satelital: imagen aérea + etiquetas de límites/ciudades + vías/rutas
+    const satBase = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      updateWhenIdle: true,
+      keepBuffer: 1
+    });
+    const satVias = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      opacity: 0.9,
+      updateWhenIdle: true,
+      keepBuffer: 1
+    });
+    const satEtiquetas = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
       maxZoom: 19,
       updateWhenIdle: true,
       keepBuffer: 1
     });
 
-    capaVisorSatelital.on("tileerror", () => {
+    capaVisorSatelital = L.layerGroup([satBase, satVias, satEtiquetas]);
+
+    satBase.on("tileerror", () => {
       if (localStorage.getItem(STORAGE_KEY_MAPA_TIPO_VISOR) === "satelital") {
         aplicarTipoMapaVisor("calles");
       }
