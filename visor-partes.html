@@ -651,8 +651,8 @@
     </div>
   </div>
 
-  <!-- Sección de Mapa de Tramos y Avance -->
-  <div id="seccionMapaAvance" class="card mb-4">
+  <!-- Sección de Mapa de Tramos y Avance (oculta al inicio; visible solo en modo mapa_avance) -->
+  <div id="seccionMapaAvance" class="card mb-4 d-none">
     <div class="card-body p-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
@@ -2133,6 +2133,8 @@ function aplicarEstadoBotonAvanceVisor() {
 }
 
 async function actualizarMapaTramosYAvance(listaPartes) {
+  if (!MODO_SOLO_MAPA_AVANCE) return;
+
   const el = document.getElementById("mapaTramosAvance");
   if (!el) return;
 
@@ -2152,7 +2154,6 @@ async function actualizarMapaTramosYAvance(listaPartes) {
       keepBuffer: 1
     });
 
-    // Capa híbrida satelital: imagen aérea + etiquetas de límites/ciudades + vías/rutas
     const satBase = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
       maxZoom: 19,
       updateWhenIdle: true,
@@ -3536,7 +3537,10 @@ function aplicarFiltros() {
   renderAvanceKmPorTarea(partesFiltrados);
   renderTabla(partesFiltrados);
   renderTarjetas(partesFiltrados);
-  actualizarMapaTramosYAvance(partesFiltrados);
+
+  if (MODO_SOLO_MAPA_AVANCE) {
+    actualizarMapaTramosYAvance(partesFiltrados);
+  }
 }
 
 function poblarSelectFiltro(selectId, valores) {
@@ -3594,9 +3598,9 @@ async function cargarPartesDiarios() {
   poblarSelectFiltro("filtroSubtramo", todosLosPartes.map(p => p.subtramo));
   poblarSelectFiltro("filtroTarea", todosLosPartes.map(p => p.tarea));
   poblarSelectConsultaKm();
-  poblarFiltrosMapa();
 
   if (MODO_SOLO_MAPA_AVANCE) {
+    poblarFiltrosMapa();
     const qParams = new URLSearchParams(window.location.search);
     const qFrente = qParams.get("frente") || "";
     const qSubtramo = qParams.get("subtramo") || "";
@@ -3773,10 +3777,15 @@ document.getElementById("btnLogout").addEventListener("click", async () => {
 });
 
 function configurarModoPestanaMapa() {
-  if (!MODO_SOLO_MAPA_AVANCE) return;
+  if (!MODO_SOLO_MAPA_AVANCE) {
+    document.getElementById("seccionMapaAvance")?.classList.add("d-none");
+    return;
+  }
+
   document.body.classList.add("modo-mapa-dedicado");
   document.getElementById("seccionPanelGeneral")?.classList.add("d-none");
   document.getElementById("seccionListadoPartes")?.classList.add("d-none");
+  document.getElementById("seccionMapaAvance")?.classList.remove("d-none");
   document.getElementById("tituloEncabezadoMapaTarjeta")?.classList.add("d-none");
   document.getElementById("btnVolverPanelPrincipal")?.classList.remove("d-none");
   document.getElementById("subtituloNavbarModo").textContent = "Mapa de Avance";
