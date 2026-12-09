@@ -692,6 +692,10 @@
             </button>
           </div>
 
+          <button type="button" id="btnCentrarTramosMapa" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" title="Centrar el mapa en los tramos de RN 12 y RN 16">
+            <i class="bi bi-arrows-fullscreen"></i> Centrar tramos
+          </button>
+
           <button type="button" id="btnMapaAvance" class="btn btn-sm btn-outline-danger fw-semibold" title="Resaltar zonas y avance por tarea según partes_diarios">
             <i class="bi bi-activity"></i> Avance
           </button>
@@ -1691,6 +1695,36 @@ function renderResumenDesgloseMapa(listaMapa) {
   }).join("");
 }
 
+function obtenerCoordenadasTramosBase() {
+  const allCoords = [];
+  Object.entries(RANGOS_TRAMOS_PROYECTO).forEach(([rutaCanon, tramos]) => {
+    (tramos || []).forEach((tramo) => {
+      const minK = Math.min(Number(tramo.desdeKm), Number(tramo.hastaKm));
+      const maxK = Math.max(Number(tramo.desdeKm), Number(tramo.hastaKm));
+      const pts = obtenerProgresivasTramo(rutaCanon, minK, maxK);
+      const coords = pts.map((p) => [p.latNum, p.lonNum]);
+      if (coords.length >= 2) {
+        allCoords.push(...coords);
+      }
+      const ptIni = buscarCoordPorRutaYKmVisor(rutaCanon, minK) || coords[0];
+      const ptFin = buscarCoordPorRutaYKmVisor(rutaCanon, maxK) || coords[coords.length - 1];
+      if (ptIni && esCoordenadaRegionValida(ptIni[0], ptIni[1])) allCoords.push(ptIni);
+      if (ptFin && esCoordenadaRegionValida(ptFin[0], ptFin[1])) allCoords.push(ptFin);
+    });
+  });
+  return allCoords;
+}
+
+function centrarMapaEnTramos() {
+  if (!mapaVisorInstancia) return;
+  const allCoords = obtenerCoordenadasTramosBase();
+  if (allCoords.length >= 2) {
+    mapaVisorInstancia.fitBounds(allCoords, { padding: [30, 30], maxZoom: 11, animate: true });
+  } else {
+    mapaVisorInstancia.setView([-27.4692, -58.8341], 9, { animate: true });
+  }
+}
+
 function renderizarTramosBaseVisor() {
   if (!capaVisorTramos || !mapaVisorInstancia) return;
   capaVisorTramos.clearLayers();
@@ -2237,6 +2271,8 @@ function abrirMapaAvanceEnNuevaPestana() {
 }
 
 document.getElementById("btnVistaMapaAvance")?.addEventListener("click", abrirMapaAvanceEnNuevaPestana);
+
+document.getElementById("btnCentrarTramosMapa")?.addEventListener("click", centrarMapaEnTramos);
 
 document.getElementById("btnToggleLeyendaMapa")?.addEventListener("click", () => {
   const cuerpo = document.getElementById("cuerpoLeyendaMapa");
